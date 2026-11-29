@@ -1,4 +1,5 @@
-import type { AIModel, CoachRequest } from '../src/shared/types.js';
+import type { AIModel, CoachRequest, CoachResponse } from '../src/shared/types.js';
+import { readSearchResponse } from './source-question-search.js';
 import { CHATGPT_CONSENT_VERSION, type ChatGPTState } from '../src/shared/chatgpt.js';
 import { PublicError, toPublicError } from '../src/shared/public-errors.js';
 import { ChatGPTAuth, ChatGPTFailure, ChatGPTTransport, httpFailure, readLimited, RESOURCE, type Protection } from './chatgpt-auth.js';
@@ -103,7 +104,7 @@ export class ChatGPTProvider {
   }
   cancel() { this.request?.abort(); }
   dispose() { this.disposed = true; this.cancelSignIn(); this.cancel(); this.listeners.clear(); }
-  async streamResponse(options: CoachRequest): Promise<{ text: string }> {
+  async streamResponse(options: CoachRequest): Promise<CoachResponse> {
     const model = this.value.models.find(model => model.slug === options.model);
     if (this.operation || this.request || this.disposed || this.value.status !== 'ready' || !model || !this.auth.sharing)
       throw new PublicError('public.chatgptUnavailable');
@@ -124,8 +125,9 @@ export class ChatGPTProvider {
       const body = {
         model: model.upstreamModelId, input, store: false, stream: true,
         ...(options.instructions ? { instructions: options.instructions } : {}),
+        ...(options.webSearch === true ? { tools: [{ type: 'web_search' }], tool_choice: 'auto' } : {}),
         // The app validates structure and source quotes again before saving.
-        ...(options.responseSchema ? { text: { format: { type: 'json_schema', name: 'swallow_result', strict: false, schema: options.responseSchema } } } : {}),
+        ...(options.responseSchema && !options.webSearch ? { text: { format: { type: 'json_schema', name: 'swallow_result', strict: false, schema: options.responseSchema } } } : {}),
       };
       phase = 'request';
       const response = await this.transport.request(RESOURCE + '/responses', {
@@ -154,6 +156,7 @@ export class ChatGPTProvider {
       phase = 'stream';
       reader = response.body.getReader();
       const decoder = new TextDecoder(); let pending = '', output = '', bytes = 0, completed = false;
+      let searchResponse: CoachResponse | undefined;
       while (!completed) {
         signal.throwIfAborted();
         const chunk = await reader.read();
@@ -183,6 +186,7 @@ export class ChatGPTProvider {
           if (event.type === 'response.completed') {
             const result = event.response as Record<string, unknown> | undefined;
             if (result?.status !== 'completed') throw new PublicError('public.chatgptResponse');
+            if (options.webSearch) searchResponse = readSearchResponse(result, output);
             completed = true; break;
           }
         }
@@ -190,10 +194,13 @@ export class ChatGPTProvider {
       }
       signal.throwIfAborted();
       if (!completed || !output.trim()) throw new PublicError('public.chatgptResponse');
-      return { text: output };
+      return searchResponse ?? { text: output };
     } catch (error) {
       const failure = signal.aborted ? new PublicError('public.chatgptCancelled')
         : error instanceof PublicError ? error : new PublicError('public.chatgptResponse');
+      // Tool rejection does not invalidate an otherwise usable connection.
+      if (options.webSearch && !signal.aborted && !['public.chatgptAuth', 'public.chatgptPermission', 'public.chatgptLimit'].includes(failure.code))
+        throw new PublicError('public.questionSearchFailed');
       if (!signal.aborted) {
         this.value.error = failure.code; this.value.models = [];
         this.value.diagnostic = { phase, status, contentType, bodyFormat, ...(failure instanceof ChatGPTFailure ? failure.diagnostic : {}) };

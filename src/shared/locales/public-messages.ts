@@ -1,5 +1,8 @@
 // Explicit safe text allowlist for existing main/provider status boundaries. Values contain no raw diagnostics.
 export const publicMessages = {
+  'public.questionSearchFailed': ['외부 검색 답변을 확인하지 못했습니다. 검색 미지원·정책 제한·통신 오류 또는 출처 누락일 수 있습니다. 다시 시도하거나 외부 검색을 끄고 본문으로 질문하세요.', 'Could not verify the web-assisted answer. Search may be unsupported, restricted, unavailable, or missing citations. Retry or turn off web search to ask about the source.'],
+  'public.questionSearchProvider': ['외부 검색은 ChatGPT 연결에서만 사용할 수 있습니다. AI 연결에서 모델을 선택하거나 검색을 꺼 주세요.', 'Web search requires a ChatGPT connection. Choose a model in AI connection or turn search off.'],
+  'public.questionSearchCancelled': ['검색 질문을 취소했거나 대기 시간이 지났습니다. 선택문과 질문은 유지했습니다.', 'The web-assisted question was cancelled or timed out. Your selection and question are preserved.'],
   'public.sourceSelectionInvalid': ['원문에서 1~6,000자를 다시 선택해 주세요.', 'Select 1–6,000 characters from the source again.'],
   'public.sourceQuestionInvalid': ['질문은 1,500자, 답변은 12,000자 이내인지 확인해 주세요.', 'Check that the question is within 1,500 characters and the answer within 12,000.'],
   'public.sourceQuestionLimit': ['질문 노트는 자료당 200개까지 저장할 수 있습니다.', 'You can save up to 200 question notes per document.'],

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const rootFiles = ['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'SECURITY.md', 'CONTRIBUTING.md', 'PRIVACY.md',
   'THIRD_PARTY_NOTICES.md', 'tsconfig.json', 'tsconfig.electron.json', 'vite.config.ts', 'vitest.config.ts', 'index.html', '.nvmrc', '.gitignore', '.gitattributes'];
 const sourceDirectories = ['src', 'electron', 'native', 'scripts', 'tests'];
-const publicExtras = ['src/renderer/assets/chatgpt-logo-white.svg', 'docs/chatgpt-beta.md', 'docs/windows-preview.md', '.github/workflows/windows-preview.yml'];
+const publicExtras = ['CHANGELOG.md', 'docs/learning-workspace.md', 'docs/learning-workspace.en.md', 'src/renderer/assets/chatgpt-logo-white.svg', 'docs/chatgpt-beta.md', 'docs/windows-preview.md', '.github/workflows/windows-preview.yml'];
 const nativeSources = ['native/windows/speech.cs'];
 const textExtensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.css', '.swift', '.py', '.md']);
 const pdfFixtures = new Set(['diagram.pdf', 'encrypted.pdf', 'long.pdf', 'scan.pdf', 'too-many-pages.pdf', 'owner-encrypted.pdf', 'rotated.pdf', 'blank.pdf']);

@@ -87,6 +87,40 @@ async function fixture() {
 }
 
 describe('공식 ChatGPT 구독 연결', () => {
+  it('웹 검색은 명시적으로 허용한 요청에만 붙이고 실제 검색과 인용을 반환한다', async () => {
+    const { config } = await fixture();
+    const bodies: Record<string, unknown>[] = [];
+    const answer = '본문 우선. 외부 근거 [1]';
+    const provider = new ChatGPTProvider({ ...config, fetcher: async (url, init) => {
+      if (!String(url).endsWith('/responses')) return config.fetcher(url, init);
+      bodies.push(JSON.parse(String(init?.body)));
+      return stream([{ type: 'response.output_text.delta', delta: answer }, { type: 'response.completed', response: { status: 'completed', output: [
+        { type: 'web_search_call', status: 'completed' },
+        { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: answer, annotations: [{ type: 'url_citation', url: 'https://example.com/evidence', title: '근거', start_index: answer.indexOf('[1]'), end_index: answer.length }] }] },
+      ] } }]);
+    } });
+    disposals.push(() => provider.dispose()); await provider.initialize(); await provider.signIn(CHATGPT_CONSENT_VERSION);
+    const request = { model: provider.state.models[0]!.slug, input: 'synthetic question' };
+    expect(await provider.streamResponse(request)).toEqual({ text: answer });
+    expect(bodies[0]).not.toHaveProperty('tools');
+    expect(await provider.streamResponse({ ...request, webSearch: true })).toEqual({ text: answer,
+      webSearch: { searched: true, citations: [{ url: 'https://example.com/evidence', title: '근거', start: answer.indexOf('[1]'), end: answer.length }] } });
+    expect(bodies[1]).toMatchObject({ tools: [{ type: 'web_search' }], tool_choice: 'auto', store: false, stream: true });
+    expect(bodies[1]).not.toHaveProperty('text');
+  });
+  it.each(['missing-citation', 'failed-search', 'unsafe-url', 'bad-range'])('잘못된 웹 검색 결과를 답변으로 확정하지 않는다: %s', async mode => {
+    const { config } = await fixture();
+    const provider = new ChatGPTProvider({ ...config, fetcher: async (url, init) => String(url).endsWith('/responses')
+      ? stream([{ type: 'response.output_text.delta', delta: 'answer [1]' }, { type: 'response.completed', response: { status: 'completed', output: [
+        { type: 'web_search_call', status: mode === 'failed-search' ? 'failed' : 'completed' },
+        { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'answer [1]', annotations: mode === 'missing-citation' ? [] : [
+          { type: 'url_citation', url: mode === 'unsafe-url' ? 'javascript:alert(1)' : 'https://example.com/', title: 'source', start_index: 7, end_index: mode === 'bad-range' ? 99 : 10 },
+        ] }] },
+      ] } }]) : config.fetcher(url, init) });
+    disposals.push(() => provider.dispose()); await provider.initialize(); await provider.signIn(CHATGPT_CONSENT_VERSION);
+    await expect(provider.streamResponse({ model: provider.state.models[0]!.slug, input: 'synthetic', webSearch: true })).rejects.toThrow();
+    expect(provider.state.status).toBe('ready');
+  });
   it('추론 실패 진단은 상태·오류 코드·필드만 노출하고 새 확인 시 지운다', async () => {
     const { config } = await fixture();
     const provider = new ChatGPTProvider({ ...config, fetcher: async (url, init) => String(url).endsWith('/responses')

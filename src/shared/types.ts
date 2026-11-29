@@ -23,9 +23,13 @@ export type CoachInputMessage = {
 export interface CoachRequest {
   model: string; input: string | CoachInputMessage[]; instructions?: string;
   responseLanguage?: ResponseLanguage; responseSchema?: Record<string, unknown>;
+  webSearch?: boolean;
   signal?: AbortSignal; onDelta?: (delta: string) => void;
 }
-export interface CoachProvider { streamResponse(options: CoachRequest): Promise<{ text: string }> }
+export interface WebCitation { start: number; end: number; title: string; url: string }
+export interface WebSearchEvidence { searched: boolean; citations: WebCitation[] }
+export interface CoachResponse { text: string; webSearch?: WebSearchEvidence }
+export interface CoachProvider { streamResponse(options: CoachRequest): Promise<CoachResponse> }
 export interface AIResultIdentity {
   providerId: ProviderId | 'chatgpt' | 'gemini'; connectionId: string; upstreamModelId: string; modelFingerprint?: string;
   responseLanguage: ResponseLanguage;
@@ -58,10 +62,11 @@ export interface SourceTranslation {
 }
 /** UTF-16 offsets into the immutable document source; unitId anchors the selection start. */
 export interface SourceSelection { documentId: string; unitId: string; start: number; end: number; quote: string }
-export interface SourceQuestionInput extends SourceSelection { question: string }
+export interface SourceQuestionInput extends SourceSelection { question: string; webSearch?: boolean }
 /** Generated answers stay temporary until an explicit save-question-note action. */
 export interface SourceQuestionNote extends SourceQuestionInput {
   id: string; answer: string; model: string; identity: AIResultIdentity; createdAt: string;
+  search?: WebSearchEvidence;
 }
 type TranslationDrafts = Partial<Record<ResponseLanguage, SourceTranslation>>;
 export type TranslationScope = 'passage' | 'unit' | 'document';
@@ -198,6 +203,7 @@ export interface SwallowBridge {
   saveStudyNote(documentId: string): Promise<StudyWorkspace>;
   completeStudy(documentId: string, answer: string): Promise<StudyWorkspace>;
   askSourceQuestion(input: SourceQuestionInput): Promise<SourceQuestionNote>;
+  openQuestionSource(url: string): Promise<void>;
   searchStudyNotes(query: string, scope?: LibraryScope): Promise<StudyNote[]>;
   explainTerm(documentId: string, term: string, sourceUrl?: string): Promise<TermNote>;
   openTermSearch(term: string): Promise<void>;

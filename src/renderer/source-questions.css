@@ -10,3 +10,4 @@
 .question-result { padding:16px 0; border-top:1px solid var(--line); }.question-result p { margin:10px 0; }
 .saved-questions-heading { margin:24px 0 10px; }.saved-question { border-top:1px solid var(--line); padding:8px 0; }
 .saved-question summary { overflow-wrap:anywhere; }
+.question-citation { color:var(--moss); text-decoration:underline; overflow-wrap:anywhere; }

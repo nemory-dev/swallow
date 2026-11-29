@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { localProvider } from './helpers/local-provider.js';
 import { qualityReply } from './helpers/quality-review.js';
 import type { CoachInputMessage, CoachRequest, SourceQuestionInput, SourceQuestionNote } from '../src/shared/types.js';
+import { validateSourceQuestionInput, validateSourceQuestionNote } from '../src/learning/source-question.js';
 
 const cleanups: (() => unknown | Promise<unknown>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
@@ -39,6 +40,16 @@ async function setup() {
 }
 
 describe('원문에 연결한 질문 노트 형식', () => {
+  it('검색 선택과 검증된 인용을 보존하며 과거 노트 형식도 그대로 읽는다', () => {
+    const doc = createDocument({ title: '자료', source, goal: '' }, { id: 'doc' });
+    expect(validateSourceQuestionInput({ ...selection(doc.id), webSearch: true }, doc).webSearch).toBe(true);
+    expect(() => validateSourceQuestionInput({ ...selection(doc.id), webSearch: 'true' }, doc)).toThrow();
+    const saved = { ...note(doc.id), webSearch: true, search: { searched: true, citations: [{ start: 0, end: 2, title: '공식 근거', url: 'https://example.com/' }] } };
+    expect(validateSourceQuestionNote(saved, doc)).toEqual(saved);
+    expect(validateSourceQuestionNote(note(doc.id), doc)).toEqual(note(doc.id));
+    expect(() => validateSourceQuestionNote({ ...saved, search: { searched: true, citations: [] } }, doc)).toThrow();
+    expect(() => validateSourceQuestionNote({ ...saved, search: { searched: true, citations: [{ ...saved.search.citations[0], url: 'file:///private/data' }] } }, doc)).toThrow();
+  });
   it('선택 질문 노트는 명시적 저장 때만 추가하고 원문·읽기 단위·번역은 그대로 둔다', () => {
     const doc = createDocument({ title: '자료', source, goal: '' }, { id: 'doc' });
     const initial = { ...emptyLibrary(), documents: [doc], activeDocumentId: doc.id };
@@ -78,6 +89,11 @@ describe('원문에 연결한 질문 노트 형식', () => {
 });
 
 describe('선택한 원문 질문 서비스', () => {
+  it('Ollama에서 검색을 요청해도 원격 제공자로 자동 전환하거나 검색한 척하지 않는다', async () => {
+    const { service, requests, id } = await setup();
+    await expect(service.askSourceQuestion({ ...selection(id), webSearch: true })).rejects.toThrow();
+    expect(requests).toHaveLength(0);
+  });
   it('선택 질문의 진행 상태를 설명 생성과 구분하고 중복 요청을 거절한다', async () => {
     const { service, client, id, store } = await setup();
     const before = store.exportLibrary();

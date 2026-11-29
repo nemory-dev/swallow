@@ -23,6 +23,7 @@ import { isChatGPTUrl } from './shared-response.js';
 import { getDocument, getUnit } from '../src/learning/document.js';
 import { studyPassage } from '../src/learning/session.js';
 import { termSearchUrl } from './study-input.js';
+import { questionSourceUrl } from '../src/learning/source-question.js';
 import type { SpeechInput, SpeechCommand, AddDocumentInput, StudyAction } from '../src/shared/types.js';
 
 app.setName('Swallow');
@@ -174,6 +175,7 @@ else {
     registerHandler('study-search-notes', (query, scope) => service.searchStudyNotes(query as string, scope as LibraryScope | undefined));
     registerHandler('study-term', (id, term, url) => service.explainTerm(id as string, term as string, url as string | undefined));
     registerHandler('study-web-search', term => shell.openExternal(termSearchUrl(term)));
+    registerHandler('study-open-question-source', url => shell.openExternal(questionSourceUrl(url)));
     registerHandler('study-speak', async (id, content, voice, rate) => {
       const state = service.getState();
       if (state.library.activeDocumentId !== id) throw new Error('현재 공부 중인 자료를 선택하세요.');

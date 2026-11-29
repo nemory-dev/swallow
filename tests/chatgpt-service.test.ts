@@ -31,6 +31,21 @@ async function fixture() {
   return { service, provider, id };
 }
 describe('ChatGPT 선택과 학습 기록', () => {
+  it('외부 검색을 허용한 구간 질문은 선택문과 질문만 보내고 명시적 저장까지 기록을 바꾸지 않는다', async () => {
+    const { service, provider, id } = await fixture();
+    const requests: CoachRequest[] = [];
+    const text = '본문은 회상을 말합니다. 외부 연구도 함께 확인하세요. [1]';
+    provider.streamResponse = async request => { requests.push(request); return { text, webSearch: { searched: true, citations: [{ start: text.indexOf('[1]'), end: text.length, title: '연구', url: 'https://example.com/' }] } }; };
+    const before = service.getState().library.documents[0];
+    const answer = await service.askSourceQuestion({ documentId: id, unitId: 'unit-0', start: 0, end: 5, quote: '회상한다.', question: '최근 연구는?', webSearch: true });
+    expect(requests).toHaveLength(1); expect(requests[0]?.webSearch).toBe(true);
+    const payload = JSON.parse((requests[0]?.input as { content: string }[])[1]!.content);
+    expect(payload).toEqual({ source: '회상한다.', sourceQuestion: '최근 연구는?' });
+    expect(answer.search?.searched).toBe(true);
+    expect(service.getState().library.documents[0]).toEqual(before);
+    await service.study({ type: 'save-question-note', documentId: id, note: answer });
+    expect(service.getState().library.documents[0]?.questionNotes).toEqual([answer]);
+  });
   it('선택한 ChatGPT로 설명을 저장하고 제공자·계정 출처를 보존한다', async () => {
     const { service, id } = await fixture();
     expect(aiUnavailableReason(service.getState(), true)).toBeNull();

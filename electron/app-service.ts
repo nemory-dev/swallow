@@ -21,6 +21,7 @@ import { studyInputDocument, termSearchUrl } from './study-input.js';
 import { fetchDocumentUrl } from './document-url.js';
 import { validateSourceQuestionInput, validateSourceQuestionNote } from '../src/learning/source-question.js';
 import type { SourceQuestionInput, SourceQuestionNote } from '../src/shared/types.js';
+import { answerWithSearch, SOURCE_SEARCH_REVISION } from './source-question-search.js';
 
 type StudyAIResult<K extends 'guide' | 'feedback'> = K extends 'guide' ? ReadingGuide : RecallFeedback;
 
@@ -302,7 +303,9 @@ export class AppService {
     const selected = validateSourceQuestionInput(input, doc);
     if (this.state.library.activeDocumentId !== doc.id) throw new PublicError('public.contextChanged');
     const model = this.requireStudyAI(), language = this.responseLanguage();
-    const identity = this.resultIdentity(model, language, STUDY_GUIDE_REVISION);
+    if (selected.webSearch && this.modelProviders.get(model) !== 'chatgpt') throw new PublicError('public.questionSearchProvider');
+    const revision = selected.webSearch ? SOURCE_SEARCH_REVISION : STUDY_GUIDE_REVISION;
+    const identity = this.resultIdentity(model, language, revision);
     const generation = this.connectionGeneration, attempt = this.requestGeneration;
     const sourceHash = this.store.sourceReference(doc.id, selected.unitId).sourceHash;
     const controller = new AbortController(); this.studyController = controller;
@@ -310,7 +313,7 @@ export class AppService {
     const ensureCurrent = () => {
       if (controller.signal.aborted) throw new Error('학습 요청을 취소했습니다.');
       if (generation !== this.connectionGeneration || attempt !== this.requestGeneration || this.state.library.activeDocumentId !== doc.id
-        || this.state.library.selectedModel !== model || !sameAIIdentity(this.resultIdentity(model, language, STUDY_GUIDE_REVISION), identity)
+        || this.state.library.selectedModel !== model || !sameAIIdentity(this.resultIdentity(model, language, revision), identity)
         || this.store.sourceReference(doc.id, selected.unitId).sourceHash !== sourceHash) throw new PublicError('public.contextChanged');
       validateSourceQuestionInput(selected, getDocument(this.state.library, doc.id));
     };
@@ -321,6 +324,12 @@ export class AppService {
     this.state.busy = request; this.state.streamText = ''; this.state.notice = null; this.publish();
     try {
       ensureCurrent();
+      if (selected.webSearch) {
+        const response = await answerWithSearch(this.chatgpt!, selected, model, language, controller.signal);
+        ensureCurrent();
+        return validateSourceQuestionNote({ ...selected, id: crypto.randomUUID(), answer: response.text, search: response.webSearch,
+          model, identity, createdAt: new Date().toISOString() }, doc);
+      }
       const guide = await this.coach.run('guide', isolated, selected.unitId, () => {}, model, { sourceQuestion: selected.question, responseLanguage: language }) as ReadingGuide;
       ensureCurrent();
       return validateSourceQuestionNote({ ...selected, id: crypto.randomUUID(),

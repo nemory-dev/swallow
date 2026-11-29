@@ -209,6 +209,7 @@ export function createBrowserPreview(): SwallowBridge {
     },
     translateDocument: desktopOnly,
     askSourceQuestion: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
+    openQuestionSource: desktopOnly,
     feedbackStudy: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
     explainStudy: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
     explainTerm: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },

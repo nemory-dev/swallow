@@ -28,6 +28,7 @@ const bridge: SwallowBridge = {
   saveStudyNote: id => invoke('study-save-note', id),
   completeStudy: (id, answer) => invoke('study-complete', id, answer),
   askSourceQuestion: input => invoke('study-source-question', input),
+  openQuestionSource: url => invoke('study-open-question-source', url),
   searchStudyNotes: (query, scope) => invoke('study-search-notes', query, scope),
   explainTerm: (id, term, url) => invoke('study-term', id, term, url),
   openTermSearch: term => invoke('study-web-search', term),
