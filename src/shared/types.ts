@@ -56,18 +56,32 @@ export interface SourceTranslation {
   model: string; identity: AIResultIdentity; createdAt: string;
   sentenceEnds?: { sourceEnd: number; textEnd: number }[];
 }
+/** UTF-16 offsets into the immutable document source; unitId anchors the selection start. */
+export interface SourceSelection { documentId: string; unitId: string; start: number; end: number; quote: string }
+export interface SourceQuestionInput extends SourceSelection { question: string }
+/** Generated answers stay temporary until an explicit save-question-note action. */
+export interface SourceQuestionNote extends SourceQuestionInput {
+  id: string; answer: string; model: string; identity: AIResultIdentity; createdAt: string;
+}
 type TranslationDrafts = Partial<Record<ResponseLanguage, SourceTranslation>>;
 export type TranslationScope = 'passage' | 'unit' | 'document';
+export interface WebTableCell { text: string; header: boolean; rowSpan: number; colSpan: number }
+export type RichNode = string | { tag: string; attrs?: Record<string, string>; style?: Record<string, string>; children: RichNode[] };
+export type WebBlock = ({ kind: 'image'; alt: string; dataUrl?: string }
+  | { kind: 'table'; caption: string; rows: WebTableCell[][] }
+  | { kind: 'rich'; text: string; tree: RichNode; width: number; height: number }) & { start: number; end: number };
 export interface StudyDocument {
   id: string; title: string; source: string; goal: string; createdAt: string;
   passageVersion?: 2;
   sourceUrl?: string;
+  webBlocks?: WebBlock[];
   pdf?: PdfSource;
   units: ReadingUnit[]; position: number; readUnitIds: string[];
   guides: Record<string, { model: string; guide: ReadingGuide; revision?: number }>;
   recalls: Record<string, RecallRecord>;
   translations?: Record<string, TranslationDrafts>;
   passageTranslations?: Record<string, Record<number, TranslationDrafts>>;
+  questionNotes?: SourceQuestionNote[];
 }
 export interface LibraryState {
   version: 1; documents: StudyDocument[]; activeDocumentId: string | null;
@@ -138,11 +152,13 @@ export interface AppState {
   storage?: StorageInfo;
   library: LibraryState;
   models: AIModel[];
-  busy: { kind: 'guide' | 'feedback' | 'translation'; documentId: string; unitId: string; startedAt: string;
+  busy: { kind: 'guide' | 'feedback' | 'translation' | 'question'; documentId: string; unitId: string; startedAt: string;
     targetLanguage?: ResponseLanguage; translationScope?: TranslationScope; progress?: { completed: number; total: number } } | null;
   streamText: string; notice: string | null;
 }
 export type StudyAction =
+  | { type: 'save-question-note'; documentId: string; note: SourceQuestionNote }
+  | { type: 'delete-question-note'; documentId: string; noteId: string }
   | { type: 'save-pdf-note'; documentId: string; page: number; note: string }
   | { type: 'select-document'; documentId: string }
   | { type: 'select-unit'; documentId: string; position: number }
@@ -151,8 +167,9 @@ export type StudyAction =
   | { type: 'rate-recall'; documentId: string; unitId: string; rating: Rating }
   | { type: 'delete-document'; documentId: string }
   | { type: 'select-model'; model: string };
-export interface AddDocumentInput { title: string; source: string; goal: string; sourceUrl?: string; pdf?: PdfSource; folderId?: string | null }
-export interface ImportedDocument { title: string; source: string; sourceUrl: string }
+export interface AddDocumentInput { title: string; source: string; goal: string; sourceUrl?: string; webBlocks?: WebBlock[]; pdf?: PdfSource; folderId?: string | null }
+export interface SharedResponseChoice { id: string; title: string; preview: string }
+export interface ImportedDocument { title: string; source: string; sourceUrl: string; webBlocks?: WebBlock[]; sharedResponses?: SharedResponseChoice[]; selectedResponseId?: string }
 export interface SpeechVoice { id: string; name: string; lang: string }
 export interface SpeechState { status: 'idle' | 'speaking' | 'paused'; error: string | null }
 export interface SpeechInput { documentId: string; unitId: string; voiceId: string; rate: number }
@@ -179,6 +196,8 @@ export interface SwallowBridge {
   explainStudy(documentId: string, style: ExplanationStyle): Promise<StudyWorkspace>;
   feedbackStudy(documentId: string): Promise<StudyWorkspace>;
   saveStudyNote(documentId: string): Promise<StudyWorkspace>;
+  completeStudy(documentId: string, answer: string): Promise<StudyWorkspace>;
+  askSourceQuestion(input: SourceQuestionInput): Promise<SourceQuestionNote>;
   searchStudyNotes(query: string, scope?: LibraryScope): Promise<StudyNote[]>;
   explainTerm(documentId: string, term: string, sourceUrl?: string): Promise<TermNote>;
   openTermSearch(term: string): Promise<void>;
@@ -196,7 +215,7 @@ export interface SwallowBridge {
   cancelImport(): Promise<void>;
   onImportState(listener: (state: PdfImportState) => void): () => void;
   renderPdfPage(documentId: string, page: number): Promise<string>;
-  fetchDocumentUrl(url: string): Promise<ImportedDocument>;
+  fetchDocumentUrl(url: string, responseId?: string): Promise<ImportedDocument>;
   getSpeechVoices(): Promise<SpeechVoice[]>;
   getSpeechState(): Promise<SpeechState>;
   onSpeechState(listener: (state: SpeechState) => void): () => void;

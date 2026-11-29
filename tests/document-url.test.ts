@@ -31,6 +31,23 @@ function transport(fixtures: ResponseFixture[] = [{}], addresses: LookupAddress[
 afterEach(() => vi.useRealTimers());
 
 describe('공개 URL 문서 가져오기', () => {
+  it('본문의 공개 이미지를 한 번 받아 저장하고 실패한 이미지와 표를 같은 위치에 남긴다', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+iAksAAAAASUVORK5CYII=', 'base64');
+    const fake = transport([
+      { headers: { 'content-type': 'text/html' }, body: '<main><img src="/map.png" alt="Map"><p>See the map above.</p><img src="/map.png" alt="Same map"><img src="/gone.jpg" alt="Missing"><table><tr><th>Step</th><td>Start</td></tr></table></main>' },
+      { headers: { 'content-type': 'image/png' }, body: png },
+      { status: 404 },
+    ]);
+    const result = await fetchDocumentUrl('https://docs.example.com/learn', fake.dependencies);
+    const images = result.webBlocks?.filter(block => block.kind === 'image');
+    expect(images?.map(block => block.dataUrl)).toEqual([`data:image/png;base64,${png.toString('base64')}`, `data:image/png;base64,${png.toString('base64')}`, undefined]);
+    expect(result.webBlocks?.at(-1)?.kind).toBe('table');
+    expect(result.source).toContain('See the map above.');
+    expect(result.webBlocks?.every(block => !Object.hasOwn(block, 'url'))).toBe(true);
+    expect(fake.calls.map(call => call.url.pathname)).toEqual(['/learn', '/map.png', '/gone.jpg']);
+    expect(fake.calls[1]?.options.headers).toMatchObject({ Accept: expect.stringContaining('image/png') });
+    expect(fake.calls[1]?.options.headers).not.toHaveProperty('Referer');
+  });
   it('외부 취소는 DNS 대기와 본문 다운로드를 즉시 중단한다', async () => {
     const dns = transport();
     dns.lookup.mockImplementation(() => new Promise(() => {}));

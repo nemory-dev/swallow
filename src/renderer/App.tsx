@@ -1,5 +1,4 @@
 import { createTranslator } from '../shared/i18n.js';
-import type { AIModel } from '../shared/types.js';
 import { LanguageProvider, useLanguage } from './LanguageContext.js';
 import { LanguageSettings } from './LanguageSettings.js';
 import { FolderNavigation, DocumentFolderMenu } from './FolderNavigation.js';
@@ -8,6 +7,8 @@ import type { DocumentSummary, LibraryScope } from '../shared/types.js';
 import { useEffect, useRef, useState } from 'react';
 import { AddDocumentDialog } from './AddDocumentDialog.js';
 import { PdfReader, VisualEvidenceList } from './PdfReader.js';
+import { WorkspaceLayout, PanelDivider, type WorkspaceMode } from './WorkspaceLayout.js';
+import { AuxiliaryPanel, SourceQuestionsProvider } from './SourceQuestions.js';
 import { ReadingContent } from './ReadingContent.js';
 import { SourceTranslationPanel } from './SourceTranslationPanel.js';
 import { TranslationStatus } from './TranslationStatus.js';
@@ -69,9 +70,13 @@ function AccountPanel({ state, bridge, run, pending, close }: {
   const { t, localizeText } = useLanguage();
   const [localHost, setLocalHost] = useState<'127.0.0.1' | '::1'>(state.ollama?.endpoint.host ?? '127.0.0.1');
   const [localPort, setLocalPort] = useState(String(state.ollama?.endpoint.port ?? 11434));
+  const modelValid = modelListed(state);
   const localBusy = pending || !!state.busy || state.ollama?.status === 'checking';
   return <section className="account-panel" aria-label={t('account.title')}>
     <div className="panel-heading"><h2>{t('account.title')}</h2><button className="icon-button" aria-label={t('account.closePanel')} onClick={close}>×</button></div>
+    <section className="account-model-settings"><label className="field-label">{t('model.label')}<select id="model-select" aria-label={t('model.label')} value={modelValid ? state.library.selectedModel ?? '' : ''} disabled={localBusy || !state.models.length} onChange={event => run(() => bridge.study({ type: 'select-model', model: event.target.value }))}>
+      {!modelValid && <option value="" disabled>{t('model.choose')}</option>}{state.models.map(model => <option key={model.slug} value={model.slug}>{model.displayName}</option>)}
+    </select></label><ChatGPTUsage state={state} bridge={bridge} run={run} /></section>
     <p className="account-copy">{t('account.help')}</p>
     {bridge.mode === 'browser' ? <p className="status-note">{t('account.previewHelp')}</p> : <>
       <ChatGPTSettings state={state} bridge={bridge} run={run} pending={pending} />
@@ -123,6 +128,7 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const translationLock = useRef(false);
   const updatePreparations = useRef(new Set<() => Promise<void>>());
   const [legacy, setLegacy] = useState(false);
+  const [activity, setActivity] = useState<WorkspaceMode>('study');
   const pending = operationPending || flowPending;
   const pendingRef = useRef(false);
   const [hiddenSource, setHiddenSource] = useState(false);
@@ -259,12 +265,11 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
     {loadError ? <><p className="inline-error" role="alert">{errorMessage(loadError)}</p><button className="primary-button" onClick={() => { setLoadError(null); void bridge.getState().then(setState).catch(cause => setLoadError(errorMessage(cause))); }}>{t('common.reload')}</button></> : <p>{t('app.loadingHistory')}</p>}
   </main>;
 
-  const modelDisplayName = (model: AIModel): string => model.displayName;
-  const modelValid = modelListed(state);
   const pdfBlocked = !!activeDocument?.pdf && pdfAIBlocked(state);
   const rawAiDisabledReason = pdfBlocked ? '선택 제공자의 PDF 이미지 설명은 아직 지원하지 않습니다. PDF 읽기·답변·노트 저장은 계속 사용할 수 있습니다.' : aiUnavailableReason(state, bridge.mode === 'desktop');
   const aiDisabledReason = rawAiDisabledReason ? localizeText(rawAiDisabledReason) : null;
   const aiAvailable = aiDisabledReason === null;
+  const questionAvailable = aiUnavailableReason(state, bridge.mode === 'desktop') === null;
   const activeBusy = state.busy && state.busy.documentId === activeDocument?.id && state.busy.unitId === unit?.id ? state.busy : null;
   const translationBusy = state.busy?.kind === 'translation' ? state.busy : null;
   const translationActivity = requestedTranslation ? {
@@ -304,8 +309,10 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
       onCancel={translationBusy ? () => bridge.cancelRequest() : undefined} onError={cause => setError(errorMessage(cause))} />
     {(operationError || notice || draftStore.error) && <div className="notice-bar" role="alert"><div>{operationError && <p>{operationError}</p>}{notice && notice !== operationError && <p>{notice}</p>}{draftStore.error && <p>{errorMessage(new Error(draftStore.error))}</p>}</div>{error && <button className="icon-button" aria-label={t('app.closeError')} onClick={() => setError(null)}>×</button>}</div>}
 
-    <div className={`workspace ${legacy ? 'legacy-workspace' : 'guided-workspace'}`}>
-      <aside className="library-pane" aria-label={t('library.region')}>
+    <WorkspaceLayout mode={activity} onMode={setActivity} documentId={activeDocument?.id}><SourceQuestionsProvider key={activeDocument?.id ?? 'empty'} doc={activeDocument} state={state} bridge={bridge} aiAvailable={questionAvailable} onOpenSource={async note => {
+      await perform(async () => { await saveDraft(); await bridge.controlSpeech('stop'); const position = activeDocument?.units.findIndex(item => item.id === note.unitId) ?? -1; await bridge.study({ type: 'select-unit', documentId: note.documentId, position }); setHiddenSource(false); setLegacy(true); });
+    }}>
+      <aside id="library-panel" className="library-pane" aria-label={t('library.region')}>
         <div className="library-title"><h1>{t('library.myStudy')}</h1><span>{bridge.mode === 'browser' ? `${formatNumber(documents.filter(doc => !doc.archived).length)}/20` : t('count.items', { count: documents.filter(doc => !doc.archived).length })}</span></div>
         <button className="primary-button add-button" disabled={pending || (bridge.mode === 'browser' && documents.length >= 20)} onClick={openAddDocument}>{t('document.addButton')}</button>
         {importState.status !== 'idle' && <p className="small-copy" role="status">{localizeText(importState.message)}{importState.status === 'importing' && <button className="text-button" onClick={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))}>{t('document.cancelImport')}</button>}</p>}
@@ -333,7 +340,7 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
             clearStudyDrafts(activeDocument.id);
           });
         }}>{t('document.delete')}</button>}</div>
-      </aside>
+      </aside><PanelDivider side="left" />
 
       {activeDocument && unit ? !legacy ? <StudyFlow key={activeDocument.id} scope={effectiveScope} scopeName={scopeName} bridge={bridge} doc={activeDocument} state={state} translation={translation} pending={operationPending} aiAvailable={aiAvailable} aiDisabledReason={aiDisabledReason} onConnect={() => setAccountOpen(true)} onBusyChange={busy => { pendingRef.current = busy; setFlowPending(busy); }} onLegacy={async reference => { await bridge.controlSpeech('stop'); if (reference) await bridge.openEvidence(reference); setHiddenSource(false); setLegacy(true); }} /> : <>
         <main className="reading-pane" ref={readerRef} aria-label={t('study.readingRegion')}>
@@ -343,19 +350,18 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
           {activeDocument.goal && <p className="learning-goal"><span>{t('document.goal')}</span>{activeDocument.goal}</p>}
           <div className="reading-progress"><span style={{ width: `${100 * activeDocument.readUnitIds.length / activeDocument.units.length}%` }} /></div>
           <div className="progress-copy"><span>{t('reading.read')} {activeDocument.readUnitIds.length}/{activeDocument.units.length}</span><span>{t('reading.progressHelp')}</span></div>
+          {activeDocument.webBlocks?.some(block => block.kind === 'rich') && <p className="source-capture-help">{t('ux.captureHelp')}</p>}
           <div className="source-heading"><h3>{unit.section || t('study.readingPassage', { index: activeDocument.position + 1 })}</h3><button className="text-button" aria-pressed={hiddenSource} onClick={() => setHiddenSource(hidden => !hidden)}>{hiddenSource ? t('reading.showAgain') : t('reading.hideRecall')}</button></div>
-          {hiddenSource ? <div className="hidden-source"><span className="hidden-source-symbol">◌</span><h3>{t('reading.recallTime')}</h3><p>{t('reading.recallHelp')}<br />{t('reading.recallRetryHelp')}</p><button className="secondary-button" onClick={() => setHiddenSource(false)}>{t('reading.checkSource')}</button></div> : <>{activeDocument.pdf && <PdfReader key={`pdf:${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} requestedPage={pdfPageRequest} pending={pending} />}<ReadingContent key={`${activeDocument.id}:${unit.id}`} bridge={bridge} documentId={activeDocument.id} passageVersion={activeDocument.passageVersion} unit={unit} pending={pending} onRead={() => perform(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))} onRecall={() => setHiddenSource(true)} /></>}
-          <div hidden={hiddenSource}><SourceTranslationPanel bridge={bridge} state={state} doc={activeDocument} unitId={unit.id} translation={translation} disabled={pending} /></div>
+          {hiddenSource ? <div className="hidden-source"><span className="hidden-source-symbol">◌</span><h3>{t('reading.recallTime')}</h3><p>{t('reading.recallHelp')}<br />{t('reading.recallRetryHelp')}</p><button className="secondary-button" onClick={() => setHiddenSource(false)}>{t('reading.checkSource')}</button></div> : <>{activeDocument.pdf && <PdfReader key={`pdf:${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} requestedPage={pdfPageRequest} pending={pending} />}<ReadingContent key={`${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} pending={pending} onRead={() => perform(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))} onRecall={() => setHiddenSource(true)} /></>}
+
           <footer className="reading-footer"><div className="reading-status">{activeDocument.readUnitIds.includes(unit.id) ? <span>{t('reading.readDone')}</span> : <button className="secondary-button" disabled={pending} onClick={() => run(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))}>{t('reading.markRead')}</button>}</div><div className="reading-pagination"><button className="text-button" disabled={pending || activeDocument.position === 0} onClick={() => goToUnit(activeDocument.position - 1)}>{t('reading.previous')}</button><button className="primary-button" disabled={pending || activeDocument.position === activeDocument.units.length - 1} onClick={() => goToUnit(activeDocument.position + 1)}>{t('reading.next')}</button></div></footer>
           <p className="footer-note">{t('reading.navigationHelp')}</p>
         </main>
 
-        <aside className="learning-pane" aria-label={t('study.guideRegion')}>
-          <section className="model-control"><label htmlFor="model-select">{t('model.label')}</label><div className="model-select-row"><select id="model-select" value={modelValid ? state.library.selectedModel ?? '' : ''} disabled={pending || !!state.busy || !state.models.length} onChange={event => run(() => bridge.study({ type: 'select-model', model: event.target.value }))}>
-            {!modelValid && <option value="" disabled>{state.library.selectedModel ? t('model.unavailable', { model: state.library.selectedModel }) : t('model.choose')}</option>}{state.models.map(model => <option key={model.slug} value={model.slug}>{modelDisplayName(model)}</option>)}
-          </select><button className="icon-button refresh-button" title={t('model.refreshAccount')} aria-label={t('model.refresh')} disabled={bridge.mode === 'browser' || pending || !!state.busy} onClick={() => run(() => bridge.refreshModels())}>↻</button></div><ChatGPTUsage state={state} bridge={bridge} run={run} />{aiDisabledReason && <p className="model-explanation">{aiDisabledReason}{bridge.mode === 'desktop' && <button className="text-button" onClick={() => setAccountOpen(true)}>{t('account.openSettings')}</button>}</p>}</section>
+        <AuxiliaryPanel><div hidden={activity !== 'translate'}><SourceTranslationPanel bridge={bridge} state={state} doc={activeDocument} unitId={unit.id} translation={translation} disabled={pending} /></div><div className="learning-pane" hidden={activity !== 'study'} aria-label={t('study.guideRegion')}>
 
-          {state.busy && state.busy.kind !== 'translation' && !activeBusy && <div className="other-request">{t('reading.otherRequest', { kind: state.busy.kind === 'guide' ? t('model.guide') : t('model.feedback') })}<button className="text-button" onClick={() => { void bridge.cancelRequest().catch(cause => setError(errorMessage(cause))); }}>{t('study.cancelRequest')}</button></div>}
+
+          {state.busy && state.busy.kind !== 'translation' && !activeBusy && <div className="other-request">{t('reading.otherRequest', { kind: state.busy.kind === 'question' ? t('ux.questionRequest') : state.busy.kind === 'guide' ? t('model.guide') : t('model.feedback') })}<button className="text-button" onClick={() => { void bridge.cancelRequest().catch(cause => setError(errorMessage(cause))); }}>{t('study.cancelRequest')}</button></div>}
           <section className="guide-section">{activeDocument.pdf && <p className="small-copy">{t('study.pdfUnsupported')}</p>}<div className="section-heading"><h2><span>01</span> {t('reading.understand')}</h2><button className="text-button" disabled={!aiAvailable || !!state.busy || pending} onClick={() => launch(() => bridge.requestGuide(activeDocument.id, unit.id))}>{currentModelGuide ? t('study.recheckGuide') : guide ? t('model.guideSelected') : t('model.getGuide')}</button></div>
             {activeBusy?.kind === 'guide' ? <div className="request-progress" role="status"><span className="loading-dot" /><strong>{t('model.generatingGuide')}</strong><p>{state.streamText ? t('study.received', { count: state.streamText.length }) : isOllamaModel(state.library.selectedModel) ? t('model.localWaiting') : t('model.waiting')}</p><button className="text-button" disabled={pending} onClick={() => run(() => bridge.cancelRequest())}>{t('model.cancelGeneration')}</button></div> : hiddenSource && guide ? <div className="guide-empty"><p>{t('reading.guideHidden')}</p><button className="text-button" onClick={() => setHiddenSource(false)}>{t('reading.showGuideSource')}</button></div> : guide ? <div className="guide-content"><p className="guide-overview" lang={guide.identity?.responseLanguage ?? 'ko'}>{guide.overview}</p><div className="key-points">{guide.keyPoints.map((point, index) => <div className="key-point" key={`${index}:${point.title}`}><h3>{point.title}</h3><p lang={guide.identity?.responseLanguage ?? 'ko'}>{point.explanation}</p>{point.quote && <blockquote lang="">{point.quote}</blockquote>}</div>)}</div><VisualEvidenceList responseLanguage={guide.identity?.responseLanguage ?? 'ko'} evidence={guide.visualEvidence} onPage={showPdfPage} /><p className="ai-source-note">{t('reading.checkGuide')}</p></div> : <div className="guide-empty"><p>{t('reading.readFirst')}</p><p>{t('reading.guideHelp')}</p></div>}
           </section>
@@ -370,9 +376,9 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
           </section>
 
           <section className="rating-section"><div className="section-heading"><h2><span>03</span> {t('reading.scheduleReview')}</h2></div><p className="small-copy">{t('reading.reviewHelp')}</p><div className="rating-buttons">{([{ rating: 'again', label: t('review.again'), detail: t('review.afterDays', { count: 1 }) }, { rating: 'hard', label: t('review.hard'), detail: t('review.afterDays', { count: 3 }) }, { rating: 'good', label: t('review.good'), detail: t('review.afterDays', { count: 7 }) }] as const).map(option => <button key={option.rating} className={rated === option.rating ? 'selected' : ''} aria-pressed={rated === option.rating} disabled={pending || dirty || !recall?.answer.trim() || !!state.busy} onClick={() => rate(option.rating)}><strong>{option.label}</strong><span>{option.detail}</span></button>)}</div>{recall?.reviewAt && !dirty && <p className="next-review">{t('review.next', { date: formatDate(recall.reviewAt, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}</p>}</section>
-        </aside>
+        </div></AuxiliaryPanel>
       </> : <main className="empty-workspace"><div className="empty-illustration" aria-hidden="true"><span className="paper-line" /><span className="paper-line" /><span className="paper-line short" /><span className="paper-mark">↗</span></div><p className="eyebrow">{t('study.first')}</p><h2>{t('study.emptyTitle')}</h2><p className="empty-copy">{t('study.emptyIntro')}<br />{t('study.emptyFinish')}</p><div className="empty-actions"><button className="primary-button" disabled={pending} onClick={openAddDocument}>{t('study.importSource')}</button><button className="secondary-button" disabled={pending} onClick={() => run(() => bridge.importDocument(targetFolderId))}>{bridge.mode === 'desktop' ? t('study.importFiles') : t('study.importText')}</button></div><button className="text-button sample-button" disabled={pending} onClick={() => run(() => bridge.addDocument({ ...(uiLocale === 'en' ? SAMPLE_EN : SAMPLE), folderId: targetFolderId }))}>{t('study.sampleButton')}</button><p className="empty-footnote">{t('study.storageHelp')}<br />{t('study.connectLater')}</p></main>}
-    </div>
+    </SourceQuestionsProvider></WorkspaceLayout>
     {adding && <AddDocumentDialog folderName={addingFolderId ? folders.find(folder => folder.id === addingFolderId)?.name ?? t('folder.deleted') : t('folder.unfiled')} bridge={bridge} pending={pending} error={error} onClose={() => setAdding(false)} onAdd={async input => {
       const success = await perform(async () => { await saveDraft(); await bridge.addDocument({ ...input, folderId: addingFolderId }); });
       if (success) { setAdding(false); setLegacy(false); }

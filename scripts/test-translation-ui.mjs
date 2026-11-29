@@ -113,9 +113,10 @@ const document = async id => (await state()).library.documents.find(doc => doc.i
 const preferences = (uiLocale, responseLanguage) => page.evaluate(values => window.swallow.setLanguagePreferences(values), { uiLocale, responseLanguage });
 const panel = () => page.locator('.source-translation:visible');
 const translationStatus = () => page.locator('.translation-status');
-const previousFromSource = name => page.locator('.study-turn').getByRole('button', { name, exact: true });
-const nextFromTranslation = name => page.locator('.source-translation + .study-actions').getByRole('button', { name, exact: true });
-const startStudy = () => page.locator('.study-start').getByRole('button').click();
+const previousFromSource = name => page.locator('.translation-source-view').getByRole('button', { name, exact: true });
+const nextFromTranslation = name => page.locator('.translation-source-view .study-actions').getByRole('button', { name, exact: true });
+const setMode = mode => page.locator('.workspace-modes button').nth(mode === 'study' ? 0 : 1).click();
+const startStudy = async (translate = true) => { await setMode('study'); await page.locator('.study-start').getByRole('button').click(); if (translate) await setMode('translate'); };
 async function waitIdle() { await waitUntil(async () => !(await state()).busy, 'request completion'); }
 async function waitPassageTranslation(id, unitId, passageIndex, language) {
   await waitUntil(async () => {
@@ -155,13 +156,14 @@ try {
   const initial = await state(); const id = initial.library.activeDocumentId;
   const original = await document(id); const firstUnit = original.units[0];
   assert.ok(original.units.length > 1, 'whole document fixture must span multiple reading units');
-  await startStudy();
+  await startStudy(false);
   await page.getByRole('button', { name: ko('study.tryQuestion'), exact: true }).click();
   const answer = page.locator('.study-answer');
   await answer.fill('번역 중에도 유지할 사용자 답변 초안');
   const draft = await page.evaluate(() => localStorage.getItem('swallow.study-drafts.v1'));
   const workspace = await page.evaluate(id => window.swallow.getStudyWorkspace(id), id);
   const firstPassage = studyPassage(original, workspace.session);
+  await setMode('translate');
   await panel().waitFor();
   assert.equal(await panel().getByRole('combobox', { name: ko('translation.targetLanguage'), exact: true }).inputValue(), 'ko');
   holdNextTranslation = true;
@@ -240,6 +242,7 @@ try {
   assert.equal(translationChats().length, cancelledCount, 'cancelled unit must not send another chunk');
   assert.equal(await answer.inputValue(), '번역 중에도 유지할 사용자 답변 초안');
 
+  await setMode('study');
   const answerNode = await answer.elementHandle();
   await answer.focus(); await answer.evaluate(node => node.setSelectionRange(2, 5));
   const localeCount = translationChats().length;
@@ -248,6 +251,7 @@ try {
   assert.equal(await answerNode.evaluate(node => document.activeElement === node), true);
   assert.deepEqual(await answerNode.evaluate(node => [node.selectionStart, node.selectionEnd]), [2, 5]);
   assert.equal(await answerNode.inputValue(), '번역 중에도 유지할 사용자 답변 초안');
+  await setMode('translate');
   assert.equal(await panel().getByRole('combobox', { name: en('translation.targetLanguage'), exact: true }).inputValue(), 'en');
   assert.equal(translationChats().length, localeCount, 'changing UI/response languages must not translate');
 
@@ -328,7 +332,7 @@ try {
   assert.equal(await panel().getByRole('button', { name: 'Translating the whole document…', exact: true }).isDisabled(), true);
   await page.clock.fastForward(31_000);
   await translationStatus().getByText(/Translation is taking a while/).waitFor();
-  const nextPdf = page.locator('.study-turn').getByRole('button', { name: en('reading.next'), exact: true });
+  const nextPdf = page.locator('.translation-source-view').getByRole('button', { name: en('reading.next'), exact: true });
   assert.equal(await nextPdf.isEnabled(), true);
   await nextPdf.click();
   assert.equal((await state()).busy?.translationScope, 'document');
@@ -362,7 +366,9 @@ try {
   await page.evaluate(id => window.swallow.study({ type: 'select-document', documentId: id }), id);
   await page.getByRole('button', { name: en('study.legacy'), exact: true }).click();
   const recall = 'Save this recall while the document is translating.';
+  await setMode('study');
   await page.locator('.recall-input').fill(recall);
+  await setMode('translate');
   await panel().getByRole('combobox', { name: en('translation.targetLanguage'), exact: true }).selectOption('en');
   heldResponse = undefined;
   holdNextTranslation = true;

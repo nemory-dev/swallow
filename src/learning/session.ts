@@ -203,6 +203,15 @@ export function createStudyNote(doc: StudyDocument, session: StudySession, now =
   };
   return validateStudyNote(note, doc, valid.sourceHash);
 }
+/** Prepare both writes before persistence; callers commit note and location together. */
+export function prepareStudyCompletion(doc: StudyDocument, session: StudySession, answer: string, now = new Date().toISOString(), nextResponseLanguage?: ResponseLanguage): { session: StudySession; note: StudyNote } {
+  let current = validateStudySession(session, doc);
+  if (!['check', 'note', 'done'].includes(current.step)) throw new Error('회상 답변을 확인한 뒤 노트를 저장하세요.');
+  if (answer !== current.answer || current.unknown) current = applySessionAction(doc, current, { type: 'answer', documentId: doc.id, answer, unknown: false }, now);
+  const note = createStudyNote(doc, { ...current, step: 'note' }, now);
+  const completed = validateStudySession({ ...current, step: 'done', updatedAt: now }, doc, current.sourceHash);
+  return { note, session: applySessionAction(doc, completed, { type: 'next', documentId: doc.id }, now, nextResponseLanguage) };
+}
 export function validateStudyNote(value: unknown, doc?: StudyDocument, expectedSourceHash?: string): StudyNote {
   const raw = object(value), source = reference(raw.source);
   if (expectedSourceHash !== undefined && source.sourceHash !== expectedSourceHash) throw new Error('노트의 원문 버전이 변경되었습니다.');

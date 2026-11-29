@@ -29,6 +29,7 @@ async function launch() {
   let page;
   try {
     page = await app.firstWindow();
+    await page.setViewportSize({ width: 1440, height: 1000 });
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(15000);
     await page.waitForFunction(() => !!window.swallow);
@@ -64,7 +65,7 @@ await usingApp(async page => {
   await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.', exact: true }).waitFor();
   await screenshot(page, 'welcome');
   await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
-  await page.getByRole('button', { name: 'AI 모델 설정', exact: true }).click();
+  await page.locator('.account-toggle').click();
   const closeConnection = page.getByRole('button', { name: '연결 패널 닫기', exact: true });
   await closeConnection.waitFor();
   await closeConnection.click();
@@ -76,8 +77,9 @@ await usingApp(async page => {
   assert.ok(doc); originalSource = doc.source;
   const first = await workspace(page); assert.equal(first.session.step, 'explain');
   assert.equal(first.session.passageIndex, 0); assert.equal(first.notes.length, 0);
-  await page.locator('.study-original > summary').click();
+  await expandDetails(page.locator('.study-original'));
   assert.ok((await page.locator('.study-source').innerText()).trim());
+  await expandDetails(page.locator('.study-listening'));
   const voices = await page.evaluate(() => window.swallow.getSpeechVoices());
   if (voices.length) {
     await page.getByRole('button', { name: '원문 듣기', exact: true }).click();
@@ -208,7 +210,7 @@ await usingApp(async page => {
   const nextFromSource = page.locator('.study-turn').getByRole('button', { name: '다음 구간 →', exact: true });
   await nextFromSource.waitFor({ timeout: 3000 });
   assert.equal(await nextPassage.count(), 2);
-  await page.locator('.study-original > summary').click();
+  await expandDetails(page.locator('.study-original'));
   assert.equal(await page.locator('.study-source').textContent(), firstSentence);
   const before = await offlineWorkspace(page);
   const previousPassage = page.locator('.study-turn').getByRole('button', { name: '← 이전 구간', exact: true });
@@ -239,7 +241,7 @@ await usingApp(async page => {
   await page.getByRole('button', { name: '이어하기', exact: true }).click();
   await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).waitFor();
   assert.notEqual(location((await offlineWorkspace(page)).session), offlinePosition);
-  await page.locator('.source-translation + .study-actions').getByRole('button', { name: '다음 구간 →', exact: true }).click();
+  await page.locator('.study-mode-content > .study-actions').getByRole('button', { name: '다음 구간 →', exact: true }).click();
   await page.getByText('마지막 구간이에요', { exact: true }).waitFor();
   assert.equal(location((await offlineWorkspace(page)).session), offlinePosition);
 });

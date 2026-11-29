@@ -1,0 +1,12 @@
+.source-selection-action { position:sticky; top:0; z-index:2; display:flex; justify-content:flex-end; margin:4px 0; white-space:normal; }
+.source-selection-action button { box-shadow:0 2px 10px #0002; }
+.source-excerpt-actions { display:flex; justify-content:flex-end; margin:4px 0 10px; }
+.source-questions { font-size:13px; line-height:1.75; }
+.source-questions textarea { width:100%; min-height:100px; font-size:14px; }
+.source-questions blockquote { margin:10px 0; padding:10px 12px; border-left:2px solid var(--moss); background:#f0f1e9; white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; }
+.source-questions h3 { font-size:14px; }
+.question-keep { display:flex; align-items:center; gap:8px; margin-top:14px; }.question-keep input { min-height:0; }
+.question-scope { margin-top:10px; }.question-empty { margin:18px 0; }
+.question-result { padding:16px 0; border-top:1px solid var(--line); }.question-result p { margin:10px 0; }
+.saved-questions-heading { margin:24px 0 10px; }.saved-question { border-top:1px solid var(--line); padding:8px 0; }
+.saved-question summary { overflow-wrap:anywhere; }

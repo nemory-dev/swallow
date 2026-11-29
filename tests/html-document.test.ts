@@ -5,6 +5,19 @@ const url = 'https://docs.example.com/guide';
 function page(body: string, title = '공식 문서') { return `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`; }
 
 describe('HTML 문서 본문 추출', () => {
+  it('본문 위치에 이미지와 병합 셀이 있는 표를 연결한다', () => {
+    const result = extractHtmlDocument(page('<main><p>Before the picture.</p><img data-src="../diagram.png" alt="Workflow"><p>Before the table.</p><table><caption>Results</caption><tr><th colspan="2">Summary</th></tr><tr><th rowspan="2">Sample</th><td>12 ms</td></tr><tr><td>15 ms</td></tr></table><p>After the table.</p></main>'), url);
+    const [image, table] = result.webBlocks!;
+    expect(image).toMatchObject({ kind: 'image', alt: 'Workflow', url: 'https://docs.example.com/diagram.png' });
+    expect(table).toMatchObject({ kind: 'table', caption: 'Results', rows: [
+      [{ text: 'Summary', header: true, colSpan: 2, rowSpan: 1 }],
+      [{ text: 'Sample', header: true, colSpan: 1, rowSpan: 2 }, { text: '12 ms', header: false }],
+      [{ text: '15 ms', header: false }],
+    ] });
+    expect(result.source.slice(image!.start, image!.end)).toBe('Workflow');
+    expect(result.source.slice(table!.start, table!.end)).toContain('12 ms');
+    expect(table!.start).toBeGreaterThan(image!.end);
+  });
   it('문서의 main article과 제목을 선택하고 주변 UI와 실행 요소를 제외한다', () => {
     const result = extractHtmlDocument(page(`<nav>메뉴와 광고</nav><main><aside>관련 링크</aside><article><h1>설치 안내</h1><p>설치를 시작하기 전에 환경을 확인합니다.</p><h2>실행하기</h2><p>명령을 실행하여 결과를 확인합니다.</p><script>window.secret = '실행 금지';</script><style>.x { color: red; }</style><form>로그인 양식</form><p hidden>비공개</p><p aria-hidden="true">숨김</p><p style="display: none">숨긴 안내</p></article></main><footer>저작권</footer>`), url);
     expect(result).toEqual({ title: '공식 문서', sourceUrl: url, source: '# 설치 안내\n\n설치를 시작하기 전에 환경을 확인합니다.\n\n## 실행하기\n\n명령을 실행하여 결과를 확인합니다.' });

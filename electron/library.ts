@@ -9,7 +9,7 @@ import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, Migra
 import { emptyLibrary, validateLibrary } from '../src/learning/document.js';
 import { unitPage } from '../src/learning/pdf.js';
 import { validatePdf } from '../src/learning/pdf.js';
-import { createStudyNote, validateStudyNote, validateStudySession } from '../src/learning/session.js';
+import { createStudyNote, prepareStudyCompletion, validateStudyNote, validateStudySession } from '../src/learning/session.js';
 import { initializeSchema, verifyDatabase } from './library-schema.js';
 import type { LearningFolder, LibraryScope } from '../src/shared/types.js';
 import { folderNameKey, normalizeFolderName, validateFolderId, validateScope } from '../src/learning/folders.js';
@@ -427,19 +427,42 @@ export class LibraryStore {
           const session = this.readStudySession(document);
           if (!session) throw new Error('먼저 학습을 시작해 주세요.');
           const note = createStudyNote(document, session);
-          const existing = this.database().prepare('SELECT value FROM study_notes WHERE id=?').get(note.id);
-          if (existing) note.createdAt = validateStudyNote(parse(existing.value), document, session.sourceHash).createdAt;
-          const searchText = [note.title, note.summary, note.sourceExcerpt, note.question, note.userAnswer, ...note.unresolved,
-            ...(note.answerFeedback ? [note.answerFeedback.result.assessment, ...note.answerFeedback.result.missingPoints, note.answerFeedback.result.nextStep] : []),
-            ...(note.relearning ?? []).flatMap(attempt => [attempt.question, attempt.answer]),
-            ...note.terms.flatMap(term => [term.term, term.explanation, term.quote ?? '', term.sourceTitle ?? ''])].join('\n').normalize('NFKC').toLowerCase();
-          this.database().prepare(`INSERT INTO study_notes(id,document_id,source_hash,value,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET value=excluded.value,search_text=excluded.search_text,updated_at=excluded.updated_at`)
-            .run(note.id, documentId, note.source.sourceHash, JSON.stringify(note), searchText, note.createdAt, note.updatedAt);
+          this.writeStudyNote(document, note);
           const completed = validateStudySession({ ...session, step: 'done', updatedAt: note.updatedAt }, document, note.source.sourceHash);
           this.database().prepare('UPDATE study_sessions SET value=? WHERE document_id=?').run(JSON.stringify(completed), documentId);
           this.database().prepare('UPDATE documents SET last_used_at=? WHERE id=?').run(note.updatedAt, documentId);
           return note;
+        });
+      } catch (error) {
+        if (error instanceof Error && /[가-힣]/.test(error.message)) throw error;
+        throw new Error('학습 노트를 저장하지 못했습니다. 저장 권한과 디스크 여유 공간을 확인하세요. 이전 기록은 유지했습니다.');
+      }
+    });
+  }
+  private writeStudyNote(document: StudyDocument, note: StudyNote) {
+    const existing = this.database().prepare('SELECT value FROM study_notes WHERE id=?').get(note.id);
+    if (existing) note.createdAt = validateStudyNote(parse(existing.value), document, note.source.sourceHash).createdAt;
+    const searchText = [note.title, note.summary, note.sourceExcerpt, note.question, note.userAnswer, ...note.unresolved,
+      ...(note.answerFeedback ? [note.answerFeedback.result.assessment, ...note.answerFeedback.result.missingPoints, note.answerFeedback.result.nextStep] : []),
+      ...(note.relearning ?? []).flatMap(attempt => [attempt.question, attempt.answer]),
+      ...note.terms.flatMap(term => [term.term, term.explanation, term.quote ?? '', term.sourceTitle ?? ''])].join('\n').normalize('NFKC').toLowerCase();
+    this.database().prepare(`INSERT INTO study_notes(id,document_id,source_hash,value,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET value=excluded.value,search_text=excluded.search_text,updated_at=excluded.updated_at`)
+      .run(note.id, document.id, note.source.sourceHash, JSON.stringify(note), searchText, note.createdAt, note.updatedAt);
+  }
+  completeStudy(documentId: string, answer: string, responseLanguage?: import('../src/shared/types.js').ResponseLanguage): Promise<StudyWorkspace> {
+    return this.enqueue(() => {
+      try {
+        return this.transaction(() => {
+          const document = this.readDocument(documentId);
+          if (this.database().prepare('SELECT archived_at FROM documents WHERE id=?').get(documentId)!.archived_at !== null) throw new Error('보관한 자료를 먼저 복원하세요.');
+          const current = this.readStudySession(document);
+          if (!current) throw new Error('먼저 학습을 시작해 주세요.');
+          const completed = prepareStudyCompletion(document, current, answer, undefined, responseLanguage);
+          this.writeStudyNote(document, completed.note);
+          this.database().prepare('UPDATE study_sessions SET value=? WHERE document_id=?').run(JSON.stringify(completed.session), documentId);
+          this.database().prepare('UPDATE documents SET last_used_at=? WHERE id=?').run(completed.note.updatedAt, documentId);
+          return this.studyWorkspace(documentId);
         });
       } catch (error) {
         if (error instanceof Error && /[가-힣]/.test(error.message)) throw error;

@@ -1,5 +1,15 @@
 // Explicit safe text allowlist for existing main/provider status boundaries. Values contain no raw diagnostics.
 export const publicMessages = {
+  'public.sourceSelectionInvalid': ['원문에서 1~6,000자를 다시 선택해 주세요.', 'Select 1–6,000 characters from the source again.'],
+  'public.sourceQuestionInvalid': ['질문은 1,500자, 답변은 12,000자 이내인지 확인해 주세요.', 'Check that the question is within 1,500 characters and the answer within 12,000.'],
+  'public.sourceQuestionLimit': ['질문 노트는 자료당 200개까지 저장할 수 있습니다.', 'You can save up to 200 question notes per document.'],
+  'public.shareUrl': ['ChatGPT의 개별 응답 또는 대화 공유 링크(https://chatgpt.com/s/… 또는 /share/…)를 입력해 주세요.', 'Enter a ChatGPT response or conversation sharing link (https://chatgpt.com/s/… or /share/…).'],
+  'public.shareUnavailable': ['공유된 응답을 확인하지 못했습니다. 링크를 브라우저에서 확인하고 다시 시도하세요. 로그인이나 접근 확인이 필요한 링크는 PDF로 저장해 가져오세요.', 'The shared response could not be read. Check the link in your browser and retry. If sign-in or an access check is required, save it as a PDF and import the file.'],
+  'public.shareDeleted': ['ChatGPT에서 이 공유 메시지가 삭제되었다고 안내하고 있습니다. 원래 대화에서 원하는 응답의 공유 링크를 새로 만들어 가져오세요. 이미 Swallow에 저장한 자료는 계속 읽을 수 있습니다.', 'ChatGPT reports that this shared message was deleted. Create a new share link for the response in the original conversation and import it. Documents already saved in Swallow remain available.'],
+  'public.shareTooLarge': ['공유 응답의 크기가 가져오기 제한을 초과했습니다. 필요한 응답만 공유하거나 PDF로 저장해 가져오세요.', 'The shared response exceeds the import limit. Share only the response you need, or save it as a PDF and import it.'],
+  'public.shareTimeout': ['공유 응답을 60초 안에 불러오지 못했습니다. 연결과 링크를 확인한 뒤 다시 시도하세요.', 'The shared response did not load within 60 seconds. Check the connection and link, then retry.'],
+  'public.shareCancelled': ['공유 응답 가져오기를 취소했습니다. 저장된 자료는 변경되지 않았습니다.', 'Shared response import was cancelled. Saved documents were not changed.'],
+  'public.shareDesktop': ['ChatGPT 공유 응답의 표·도식 가져오기는 데스크톱 앱에서 사용할 수 있습니다.', 'Importing tables and diagrams from a shared ChatGPT response is available in the desktop app.'],
   'public.aiQuality': ['AI 응답의 근거 또는 언어를 확인하지 못해 결과를 저장하지 않았습니다. 원문과 답변을 확인한 뒤 다시 요청하세요.', 'The AI response could not be verified against the source or output language and was not saved. Check the source and answer, then request again.'],
   'public.translationIntegrity': ['번역에서 코드·URL·수식 또는 문장 구분 표식의 보존을 확인하지 못해 이 구간을 저장하지 않았습니다. 원문은 유지됩니다. 다시 요청하세요.', 'Code, URL, formula or sentence markers could not be preserved in the translation, so this unit was not saved. The source is unchanged. Request again.'],
   'public.folderMissing': ['폴더를 찾을 수 없습니다. 목록을 확인하고 다른 폴더를 선택한 뒤 다시 시도하세요.', 'The folder no longer exists. Check the list and choose another folder, then try again.'],
