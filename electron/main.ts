@@ -18,6 +18,8 @@ import { WindowsSpeech, installedWindowsVoices } from './windows-speech.js';
 import { PdfStore } from './pdf.js';
 import { desktopDataDirectory, pdfWorkerEnvironment, runtimePaths } from './runtime.js';
 import { fetchDocumentUrl } from './document-url.js';
+import { fetchChatGPTShare } from './chatgpt-share.js';
+import { isChatGPTUrl } from './shared-response.js';
 import { getDocument, getUnit } from '../src/learning/document.js';
 import { studyPassage } from '../src/learning/session.js';
 import { termSearchUrl } from './study-input.js';
@@ -39,6 +41,7 @@ let service: AppService;
 const speech = process.platform === 'win32' ? new WindowsSpeech(speechHelper) : new NativeSpeech();
 const desktopVoices = () => process.platform === 'win32' ? installedWindowsVoices(speechHelper) : installedVoices();
 let fetchingDocument = false;
+let documentFetchController: AbortController | null = null;
 let importing: AbortController | null = null;
 let importCommitStarted = false;
 let activeOperations = 0;
@@ -78,7 +81,7 @@ function createWindow() {
   window.webContents.session.webRequest.onHeadersReceived((details, callback) => {
     callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } });
   });
-  window.on('closed', () => { speech.control('stop'); service.cancelRequest(); importing?.abort(); window = null; });
+  window.on('closed', () => { speech.control('stop'); service.cancelRequest(); importing?.abort(); documentFetchController?.abort(); window = null; });
   void window.loadURL(homeUrl).catch(() => dialog.showErrorBox(nativeText('Swallow를 열 수 없습니다'), nativeText('npm run build가 완료되었는지 확인해 주세요.')));
 }
 
@@ -148,8 +151,8 @@ else {
     registerHandler('delete-folder', id => service.deleteFolder(id as string));
     registerHandler('move-document', (id, folderId) => service.moveDocument(id as string, folderId as string | null));
     registerHandler('get-state', () => service.getState());
-    registerHandler('translate-document', (id, language, scope, unitId) => service.translateDocument(id as string,
-      language as import('../src/shared/types.js').ResponseLanguage, scope as import('../src/shared/types.js').TranslationScope, unitId as string | undefined));
+    registerHandler('translate-document', (id, language, scope, unitId, passageIndex) => service.translateDocument(id as string,
+      language as import('../src/shared/types.js').ResponseLanguage, scope as import('../src/shared/types.js').TranslationScope, unitId as string | undefined, passageIndex as number | undefined));
     registerHandler('set-language-preferences', preferences => service.setLanguagePreferences(preferences as import('../src/shared/i18n.js').LanguagePreferences));
     registerHandler('chatgpt:connect', (consent, accountId) => service.connectChatGPT(consent as string, accountId as string | undefined));
     registerHandler('chatgpt:cancel-sign-in', () => service.cancelChatGPTSignIn());
@@ -166,6 +169,8 @@ else {
     registerHandler('study-explain', (id, style) => { speech.control('stop'); return service.explainStudy(id as string, style as import('../src/shared/types.js').ExplanationStyle); });
     registerHandler('study-feedback', id => { speech.control('stop'); return service.feedbackStudy(id as string); });
     registerHandler('study-save-note', id => { speech.control('stop'); return service.saveStudyNote(id as string); });
+    registerHandler('study-complete', (id, answer) => { speech.control('stop'); return service.completeStudy(id as string, answer as string); });
+    registerHandler('study-source-question', input => service.askSourceQuestion(input as import('../src/shared/types.js').SourceQuestionInput));
     registerHandler('study-search-notes', (query, scope) => service.searchStudyNotes(query as string, scope as LibraryScope | undefined));
     registerHandler('study-term', (id, term, url) => service.explainTerm(id as string, term as string, url as string | undefined));
     registerHandler('study-web-search', term => shell.openExternal(termSearchUrl(term)));
@@ -190,12 +195,16 @@ else {
       if (['select-document', 'select-unit', 'delete-document'].includes(action?.type)) speech.control('stop');
       return service.study(action);
     });
-    registerHandler('fetch-document-url', async url => {
+    registerHandler('fetch-document-url', async (url, responseId) => {
       if (fetchingDocument) throw new Error('다른 문서를 가져오는 중입니다. 잠시 기다리세요.');
       fetchingDocument = true;
-      try { return await fetchDocumentUrl(url); } finally { fetchingDocument = false; }
+      documentFetchController = new AbortController();
+      try {
+        return isChatGPTUrl(url) ? await fetchChatGPTShare(url, responseId, documentFetchController.signal)
+          : await fetchDocumentUrl(url, {signal:documentFetchController.signal});
+      } finally { fetchingDocument = false; documentFetchController = null; }
     });
-    registerHandler('cancel-import', () => { if (!importCommitStarted) importing?.abort(); });
+    registerHandler('cancel-import', () => { if (!importCommitStarted) importing?.abort(); documentFetchController?.abort(); });
     registerHandler('render-pdf-page', (documentId, page) => {
       const doc = getDocument(service.getState().library, documentId as string);
       if (!doc.pdf?.pages.some(value => value.page === page)) throw new Error('PDF 페이지를 찾을 수 없습니다.');

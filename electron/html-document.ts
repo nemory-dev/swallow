@@ -1,7 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { MAX_SOURCE_LENGTH } from '../src/learning/document.js';
+import { maxWebBlocks, maxWebTableCells, webSpan, webTableSource } from '../src/learning/web-source.js';
+import type { ImportedDocument, WebBlock, WebTableCell } from '../src/shared/types.js';
 
-export interface ImportedDocument { title: string; source: string; sourceUrl: string; }
+type LocatedBlock<T> = T extends WebBlock ? Omit<T, 'start' | 'end'> : never;
+type WebFragment = LocatedBlock<WebBlock> & { url?: string };
+type ExtractedDocument = Omit<ImportedDocument, 'webBlocks'> & { webBlocks?: (WebBlock & { url?: string })[] };
 
 export function documentTitle(value: string, fallback: string): string {
   return (value.replace(/\s+/g, ' ').trim() || fallback).slice(0, 160).replace(/[\uD800-\uDBFF]$/, '');
@@ -18,7 +23,7 @@ function fenceFor(text: string, minimum: number): string {
   return '`'.repeat(Math.max(minimum, ...lengths));
 }
 
-export function extractHtmlDocument(html: string, url: string): ImportedDocument {
+export function extractHtmlDocument(html: string, url: string, includeMedia = true): ExtractedDocument {
   // linkedom parses a static DOM; it does not run scripts or load linked resources.
   const { document } = parseHTML(/<html[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`);
   const loginForm = document.querySelector('input[type="password"]') !== null;
@@ -28,8 +33,14 @@ export function extractHtmlDocument(html: string, url: string): ImportedDocument
   }
   document.querySelector('body > header')?.remove();
   const candidates = [...document.querySelectorAll('main'), ...document.querySelectorAll('article'), document.body];
-  const root = candidates.find(element => (element.textContent ?? '').trim().length > 0) ?? document.body;
-  const codeBlocks: string[] = [];
+  const root = candidates.find(element => (element.textContent ?? '').trim().length > 0 || (includeMedia && element.querySelector('img'))) ?? document.body;
+  const prefix = `\uE000${randomUUID()}:`;
+  const fragments: { text: string; block?: WebFragment }[] = [];
+  let capturedBlocks = 0;
+  function fragment(text: string, block?: WebFragment): string {
+    if (block) capturedBlocks++;
+    return `\n\n${prefix}${fragments.push({ text, block }) - 1}\uE001\n\n`;
+  }
   function codeText(node: Node): string {
     if (node.nodeType === 3) return node.textContent ?? '';
     if (node.nodeType !== 1) return '';
@@ -40,13 +51,34 @@ export function extractHtmlDocument(html: string, url: string): ImportedDocument
   }
   function children(node: Node): string { return Array.from(node.childNodes, render).join(''); }
   function table(element: Element): string {
-    const rows = Array.from(element.querySelectorAll('tr')).map(row => Array.from(row.children).filter(cell => ['TH', 'TD'].includes(cell.tagName)).map(cell => children(cell).trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|'))).filter(row => row.length > 0);
+    const rows: WebTableCell[][] = Array.from(element.querySelectorAll('tr')).filter(row => row.closest('table') === element)
+      .map(row => Array.from(row.children).filter(cell => ['TH', 'TD'].includes(cell.tagName)).map(cell => ({
+        text: codeText(cell).replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim(),
+        header: cell.tagName === 'TH',
+        colSpan: webSpan(Number(cell.getAttribute('colspan'))),
+        rowSpan: webSpan(Number(cell.getAttribute('rowspan'))),
+      }))).filter(row => row.length > 0);
     if (!rows.length) return '';
-    const columns = Math.max(...rows.map(row => row.length));
-    const lines = rows.map(row => `| ${Array.from({ length: columns }, (_, index) => row[index] ?? '').join(' | ')} |`);
-    lines.splice(1, 0, `| ${Array.from({ length: columns }, () => '---').join(' | ')} |`);
-    const caption = element.querySelector('caption')?.textContent?.trim();
-    return `\n\n${caption ? `${caption}\n\n` : ''}${lines.join('\n')}\n\n`;
+    const caption = element.querySelector('caption')?.textContent?.trim() ?? '';
+    const text = webTableSource(caption, rows);
+    const fits = rows.reduce((count, row) => count + row.length, 0) <= maxWebTableCells
+      && rows.every(row => row.length <= 100 && row.every(cell => cell.text.length <= 8000));
+    return includeMedia && capturedBlocks < maxWebBlocks && fits && caption.length <= 1000
+      ? fragment(text, { kind: 'table', caption, rows }) : `\n\n${text}\n\n`;
+  }
+  function image(element: Element): string {
+    if (!includeMedia || capturedBlocks >= maxWebBlocks) return '';
+    const alt = (element.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    for (const key of ['data-src', 'data-original', 'src', 'srcset']) {
+      const raw = element.getAttribute(key)?.trim();
+      if (!raw) continue;
+      try {
+        const resolved = new URL(key === 'srcset' ? raw.split(/[\s,]/)[0]! : raw, url);
+        if (['https:', 'http:'].includes(resolved.protocol) && !resolved.username && !resolved.password && resolved.href.length <= 4096)
+          return fragment(alt || '[Image]', { kind: 'image', alt, url: resolved.href });
+      } catch { /* Try the next image attribute. */ }
+    }
+    return alt;
   }
   function list(element: Element): string {
     let index = Number(element.getAttribute('start')) || 1;
@@ -66,15 +98,13 @@ export function extractHtmlDocument(html: string, url: string): ImportedDocument
       const text = codeText(element);
       const fence = fenceFor(text, 3);
       const language = element.querySelector('code')?.getAttribute('class')?.match(/(?:^|\s)language-([\w+-]+)/)?.[1] ?? '';
-      const token = `\uE000CODE${codeBlocks.length}\uE001`;
-      codeBlocks.push(`${fence}${language}\n${text}${text.endsWith('\n') ? '' : '\n'}${fence}`);
-      return `\n\n${token}\n\n`;
+      return fragment(`${fence}${language}\n${text}${text.endsWith('\n') ? '' : '\n'}${fence}`);
     }
     if (tag === 'TABLE') return table(element);
     if (tag === 'UL' || tag === 'OL') return list(element);
     if (tag === 'BR') return '\n';
     if (tag === 'HR') return '\n\n---\n\n';
-    if (tag === 'IMG') return '';
+    if (tag === 'IMG') return image(element);
     const text = children(node);
     if (/^H[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${text.trim()}\n\n`;
     if (tag === 'CODE') {
@@ -90,7 +120,15 @@ export function extractHtmlDocument(html: string, url: string): ImportedDocument
   let source = render(root).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   if (loginForm && source.length < 60) throw new Error('로그인이 필요한 페이지는 가져올 수 없습니다. 로그인한 브라우저에서 본문을 복사해 추가해 주세요.');
   if (!source) throw new Error('읽을 수 있는 본문이 없습니다. JavaScript로 표시되거나 로그인한 페이지는 브라우저에서 본문을 복사해 추가해 주세요.');
-  source = source.replace(/\uE000CODE(\d+)\uE001/g, (_match, index: string) => codeBlocks[Number(index)] ?? '');
+  const webBlocks: (WebBlock & { url?: string })[] = [];
+  let shift = 0;
+  source = source.replace(new RegExp(`${prefix}(\\d+)\uE001`, 'g'), (match, index: string, offset: number) => {
+    const item = fragments[Number(index)]!;
+    const start = offset + shift;
+    if (item.block) webBlocks.push({ ...item.block, start, end: start + item.text.length });
+    shift += item.text.length - match.length;
+    return item.text;
+  });
   const title = documentTitle(document.querySelector('title')?.textContent?.trim() || root.querySelector('h1')?.textContent || '', new URL(url).hostname);
-  return { title, source: requireDocumentSource(source), sourceUrl: url };
+  return { title, source: requireDocumentSource(source), sourceUrl: url, ...(webBlocks.length ? { webBlocks } : {}) };
 }

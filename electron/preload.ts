@@ -7,7 +7,7 @@ async function invoke<T = void>(method: string, ...args: unknown[]): Promise<T> 
   return result.value as T;
 }
 const bridge: SwallowBridge = {
-  translateDocument: (id, language, scope, unitId) => invoke('translate-document', id, language, scope, unitId),
+  translateDocument: (id, language, scope, unitId, passageIndex) => invoke('translate-document', id, language, scope, unitId, passageIndex),
   setLanguagePreferences: preferences => invoke('set-language-preferences', preferences),
   createFolder: name => invoke('create-folder', name),
   renameFolder: (id, name) => invoke('rename-folder', id, name),
@@ -26,6 +26,8 @@ const bridge: SwallowBridge = {
   explainStudy: (id, style) => invoke('study-explain', id, style),
   feedbackStudy: id => invoke('study-feedback', id),
   saveStudyNote: id => invoke('study-save-note', id),
+  completeStudy: (id, answer) => invoke('study-complete', id, answer),
+  askSourceQuestion: input => invoke('study-source-question', input),
   searchStudyNotes: (query, scope) => invoke('study-search-notes', query, scope),
   explainTerm: (id, term, url) => invoke('study-term', id, term, url),
   openTermSearch: term => invoke('study-web-search', term),
@@ -50,7 +52,7 @@ const bridge: SwallowBridge = {
     ipcRenderer.on('swallow:import-state', handler);
     return () => ipcRenderer.removeListener('swallow:import-state', handler);
   },
-  fetchDocumentUrl: url => invoke<ImportedDocument>('fetch-document-url', url),
+  fetchDocumentUrl: (url, responseId) => invoke<ImportedDocument>('fetch-document-url', url, responseId),
   getSpeechVoices: () => invoke<SpeechVoice[]>('speech-voices'), getSpeechState: () => invoke<SpeechState>('speech-state'),
   onSpeechState(listener) {
     const handler = (_event: Electron.IpcRendererEvent, state: SpeechState) => listener(state);

@@ -2,7 +2,7 @@ import { applyStudyAction, createDocument, emptyLibrary, validateLibrary } from 
 import { BrowserSpeech } from './browser-speech.js';
 import { getDocument, getUnit } from '../learning/document.js';
 import type { ImportedDocument, AppState, LibraryState, SwallowBridge, StudySession, StudyNote, StudyWorkspace } from '../shared/types.js';
-import { applySessionAction, createStudySession, createStudyNote, studyPassage, validateStudySession, validateStudyNote } from '../learning/session.js';
+import { applySessionAction, createStudySession, createStudyNote, prepareStudyCompletion, studyPassage, validateStudySession, validateStudyNote } from '../learning/session.js';
 import { termSearchUrl } from '../../electron/study-input.js';
 import type { LearningFolder, LibraryScope } from '../shared/types.js';
 import { folderNameKey, inScope, normalizeFolderName, validateFolderId, validateScope } from '../learning/folders.js';
@@ -183,6 +183,16 @@ export function createBrowserPreview(): SwallowBridge {
       data.sessions[doc.id] = { ...current, step: 'done', updatedAt: note.updatedAt };
       persistStudy(data); speech.control('stop'); return workspace(doc.id);
     },
+    async completeStudy(documentId, answer) {
+      const doc = getDocument(load().library, documentId), hash = await hashDocument(doc.source), data = studyData();
+      const current = data.sessions[doc.id];
+      if (!current) throw new Error('먼저 공부 시작을 눌러 주세요.');
+      const completed = prepareStudyCompletion(doc, validateStudySession(current, doc, hash), answer, undefined, load().language?.preferences.responseLanguage ?? 'ko');
+      const existing = data.notes[completed.note.id];
+      if (existing) completed.note.createdAt = validateStudyNote(existing, doc, hash).createdAt;
+      data.notes[completed.note.id] = completed.note; data.sessions[doc.id] = completed.session;
+      persistStudy(data); speech.control('stop'); return workspace(doc.id);
+    },
     async searchStudyNotes(query, value) {
       const scope = checkedScope(value);
       if (typeof query !== 'string' || query.length > 200) throw new Error('검색어는 200자 이내로 입력하세요.');
@@ -198,6 +208,7 @@ export function createBrowserPreview(): SwallowBridge {
       return results;
     },
     translateDocument: desktopOnly,
+    askSourceQuestion: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
     feedbackStudy: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
     explainStudy: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
     explainTerm: async () => { await desktopOnly(); throw new Error('데스크톱 앱을 이용하세요.'); },
@@ -252,6 +263,8 @@ export function createBrowserPreview(): SwallowBridge {
       persist({ ...library, documents: [...library.documents, document], activeDocumentId: document.id }, { ...folderData, documentFolders: { ...folderData.documentFolders, ...(folderId ? { [document.id]: folderId } : {}) } });
     },
     async fetchDocumentUrl(url) {
+      try { if (new URL(url).hostname === 'chatgpt.com') throw new Error('ChatGPT 공유 응답의 표·도식 가져오기는 데스크톱 앱에서 사용할 수 있습니다.'); }
+      catch (error) { if (error instanceof Error && error.message.startsWith('ChatGPT')) throw error; }
       let response: Response;
       try { response = await fetch('/__swallow/import-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(25_000) }); }
       catch { throw new Error('문서를 가져오지 못했습니다. 네트워크와 주소를 확인하거나 원문을 붙여 넣으세요.'); }

@@ -1,11 +1,12 @@
+import { SourceExcerpt } from './SourceExcerpt.js';
 import { useLanguage } from './LanguageContext.js';
 import { useEffect, useMemo, useState } from 'react';
 import { readingPassages } from '../learning/reading.js';
 import { preferredVoice } from '../learning/speech.js';
-import type { ReadingUnit, SpeechState, SpeechVoice, SwallowBridge } from '../shared/types.js';
+import type { ReadingUnit, StudyDocument, SpeechState, SpeechVoice, SwallowBridge } from '../shared/types.js';
 
-export function ReadingContent({ bridge, documentId, unit, onRead, onRecall, pending }: {
-  bridge: SwallowBridge; documentId: string; unit: ReadingUnit;
+export function ReadingContent({ bridge, doc, unit, onRead, onRecall, pending }: {
+  bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit;
   onRead: () => Promise<boolean>; onRecall: () => void; pending: boolean;
 }) {
   const { t, formatNumber, errorText, localizeText } = useLanguage();
@@ -18,7 +19,8 @@ export function ReadingContent({ bridge, documentId, unit, onRead, onRecall, pen
   const [aloud, setAloud] = useState(false);
   const [position, setPosition] = useState(0);
   const [completed, setCompleted] = useState(false);
-  const passages = useMemo(() => readingPassages(unit.text), [unit.text]);
+  const { id: documentId, passageVersion = 1 } = doc;
+  const passages = useMemo(() => readingPassages(unit.text, passageVersion), [unit.text, passageVersion]);
   useEffect(() => {
     let disposed = false;
     const unsubscribe = bridge.onSpeechState(state => { if (!disposed) setSpeech(state); });
@@ -39,7 +41,7 @@ export function ReadingContent({ bridge, documentId, unit, onRead, onRecall, pen
     try { await operation(); } catch (cause) { setError(errorText(cause)); }
   }
   return <>
-    <section className="reading-tools" aria-label={t('speech.tools')}>
+    <details className="reading-tools"><summary>{t('speech.tools')}</summary>
       <div className="reading-tool-actions">
         <button className="secondary-button" disabled={loading || !voiceId} onClick={() => void audio(() => speech.status === 'speaking' ? bridge.controlSpeech('pause') : speech.status === 'paused' ? bridge.controlSpeech('resume') : bridge.speak({ documentId, unitId: unit.id, voiceId, rate }))}>
           {speech.status === 'speaking' ? t('speech.pauseButton') : speech.status === 'paused' ? t('speech.resumeButton') : t('speech.readButton')}
@@ -56,11 +58,11 @@ export function ReadingContent({ bridge, documentId, unit, onRead, onRecall, pen
       </div>
       <p className="small-copy">{t('speech.help')}</p>
       {(error || speech.error) && <p className="inline-error" role="alert">{error ? localizeText(error) : speech.error ? errorText(new Error(speech.error)) : null}</p>}
-    </section>
+    </details>
     {aloud ? <section className="aloud-reader" aria-label={t('speech.practice')}>
       <div className="aloud-heading"><strong>{t('speech.readYourself')}</strong><span>{formatNumber(position + 1)} / {formatNumber(passages.length)}</span></div>
       <p className="small-copy">{t('speech.practiceHelp')}</p>
-      <article className="source-text aloud-passage" lang="">{passages[position]}</article>
+      <SourceExcerpt doc={doc} start={unit.start + passages.slice(0, position).join('').length} text={passages[position] ?? ''} className="source-text aloud-passage" />
       {completed ? <div className="aloud-complete" role="status"><p>{t('speech.practiceComplete')}</p><button className="primary-button" onClick={onRecall}>{t('speech.hideRecall')}</button></div> : <div className="aloud-actions">
         <button className="text-button" disabled={position === 0 || pending} onClick={() => setPosition(value => value - 1)}>{t('speech.previousPart')}</button>
         <button className="primary-button" disabled={pending} onClick={() => {
@@ -68,6 +70,6 @@ export function ReadingContent({ bridge, documentId, unit, onRead, onRecall, pen
           else void onRead().then(success => { if (success) setCompleted(true); });
         }}>{position === passages.length - 1 ? t('speech.readComplete') : t('speech.readPart')}</button>
       </div>}
-    </section> : <article className="source-text" lang="">{unit.text}</article>}
+    </section> : <SourceExcerpt doc={doc} start={unit.start} text={unit.text} className="source-text" />}
   </>;
 }

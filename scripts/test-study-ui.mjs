@@ -8,6 +8,7 @@ import { LibraryStore } from '../dist-electron/electron/library.js';
 import { studyPassage } from '../dist-electron/src/learning/session.js';
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
+const packagedApp = process.argv[2];
 const modulePath = process.env.SWALLOW_PLAYWRIGHT_MODULE;
 let electron;
 try { ({ _electron: electron } = await import(modulePath ? pathToFileURL(modulePath).href : 'playwright')); }
@@ -24,10 +25,11 @@ let speechResult = '음성이 설치되지 않아 듣기 검증 생략';
 async function launch() {
   const env = { ...process.env, SWALLOW_DATA_DIR: data };
   delete env.SWALLOW_DEV_URL;
-  const app = await electron.launch({ executablePath: electronPath, args: ['.'], cwd: projectRoot, env, timeout: 30000 });
+  const app = await electron.launch({ executablePath: packagedApp ? join(packagedApp, 'Contents/MacOS/Swallow') : electronPath, args: packagedApp ? [] : ['.'], cwd: projectRoot, env, timeout: 30000 });
   let page;
   try {
     page = await app.firstWindow();
+    await page.setViewportSize({ width: 1440, height: 1000 });
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(15000);
     await page.waitForFunction(() => !!window.swallow);
@@ -63,6 +65,10 @@ await usingApp(async page => {
   await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.', exact: true }).waitFor();
   await screenshot(page, 'welcome');
   await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
+  await page.locator('.account-toggle').click();
+  const closeConnection = page.getByRole('button', { name: '연결 패널 닫기', exact: true });
+  await closeConnection.waitFor();
+  await closeConnection.click();
   await page.getByRole('button', { name: '공부 시작', exact: true }).click();
   await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).waitFor();
   const state = await page.evaluate(() => window.swallow.getState());
@@ -71,8 +77,9 @@ await usingApp(async page => {
   assert.ok(doc); originalSource = doc.source;
   const first = await workspace(page); assert.equal(first.session.step, 'explain');
   assert.equal(first.session.passageIndex, 0); assert.equal(first.notes.length, 0);
-  await page.locator('.study-original > summary').click();
+  await expandDetails(page.locator('.study-original'));
   assert.ok((await page.locator('.study-source').innerText()).trim());
+  await expandDetails(page.locator('.study-listening'));
   const voices = await page.evaluate(() => window.swallow.getSpeechVoices());
   if (voices.length) {
     await page.getByRole('button', { name: '원문 듣기', exact: true }).click();
@@ -180,6 +187,65 @@ await usingApp(async page => {
   await screenshot(page, 'ai-note');
 });
 
+let offlineDocumentId, offlinePosition;
+const offlineWorkspace = page => page.evaluate(id => window.swallow.getStudyWorkspace(id), offlineDocumentId);
+await usingApp(async page => {
+  const freeReading = page.getByRole('button', { name: '자유 읽기', exact: true });
+  const guidedStudy = page.getByRole('button', { name: '같이 공부하기', exact: true });
+  const styledAsButton = button => button.evaluate(element => {
+    const style = getComputedStyle(element);
+    return style.borderTopStyle === 'solid' && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && element.getBoundingClientRect().height >= 38;
+  });
+  assert.equal(await styledAsButton(freeReading), true);
+  await freeReading.click();
+  assert.equal(await styledAsButton(guidedStudy), true);
+  await guidedStudy.click();
+  await freeReading.waitFor();
+  const firstSentence = '첫 구간의 본문을 이어서 설명하는 내용입니다 '.repeat(14).trimEnd() + '. ';
+  const lastSentence = '마지막 구간까지 이어지는 문장입니다 ' + '다음 화면에서만 읽을 내용입니다 '.repeat(6).trimEnd() + '.';
+  await page.evaluate(source => window.swallow.addDocument({ title: '원문만 읽기', source, goal: '' }), firstSentence + lastSentence);
+  offlineDocumentId = (await page.evaluate(() => window.swallow.getState())).library.activeDocumentId;
+  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  const nextPassage = page.getByRole('button', { name: '다음 구간 →', exact: true });
+  const nextFromSource = page.locator('.study-turn').getByRole('button', { name: '다음 구간 →', exact: true });
+  await nextFromSource.waitFor({ timeout: 3000 });
+  assert.equal(await nextPassage.count(), 2);
+  await expandDetails(page.locator('.study-original'));
+  assert.equal(await page.locator('.study-source').textContent(), firstSentence);
+  const before = await offlineWorkspace(page);
+  const previousPassage = page.locator('.study-turn').getByRole('button', { name: '← 이전 구간', exact: true });
+  const lastPassage = page.getByText('마지막 구간이에요', { exact: true });
+  assert.equal(await previousPassage.count(), 0);
+  assert.equal(await lastPassage.count(), 0);
+  await nextFromSource.click();
+  await lastPassage.waitFor();
+  assert.equal(await nextPassage.count(), 0);
+  assert.equal(await page.locator('.study-source').textContent(), lastSentence);
+  const after = await offlineWorkspace(page);
+  offlinePosition = location(after.session);
+  assert.notEqual(offlinePosition, location(before.session));
+  assert.equal(after.session.step, 'explain');
+  assert.equal(after.session.answer, '');
+  assert.deepEqual(after.notes, []);
+  await previousPassage.click();
+  await previousPassage.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.study-source').textContent(), firstSentence);
+  assert.equal(await lastPassage.count(), 0);
+  const returned = await offlineWorkspace(page);
+  assert.equal(location(returned.session), location(before.session));
+  assert.equal(returned.session.step, 'explain');
+  assert.equal(returned.session.answer, '');
+  assert.deepEqual(returned.notes, []);
+});
+await usingApp(async page => {
+  await page.getByRole('button', { name: '이어하기', exact: true }).click();
+  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).waitFor();
+  assert.notEqual(location((await offlineWorkspace(page)).session), offlinePosition);
+  await page.locator('.study-mode-content > .study-actions').getByRole('button', { name: '다음 구간 →', exact: true }).click();
+  await page.getByText('마지막 구간이에요', { exact: true }).waitFor();
+  assert.equal(location((await offlineWorkspace(page)).session), offlinePosition);
+});
+
 const verification = new LibraryStore(join(data, 'library.json'));
 try {
   await verification.load();
@@ -193,6 +259,7 @@ try {
 assert.deepEqual(errors, []);
 console.log('Guided study UI passed: 예제 → 공부 시작 → 질문 → 미저장 초안 재시작 복원 → 용어 로컬검색/추가 → 노트 저장 → 다음 → 이어하기.');
 console.log('Synthetic AI UI passed: 설명·질문·모델·정확한 인용이 노트에 표시되고 재시작 후에도 원문과 답변을 보존합니다. 실제 AI 요청 없음.');
+console.log('Read-only progression passed: 상단 AI 연결 열기, 원문에서 답변·노트 저장 없이 앞뒤 이동, 마지막 안내, 재시작 위치 복원.');
 console.log(speechResult);
 console.log('Renderer pageerrors: 0');
 console.log('임시 저장소: ' + data);

@@ -47,6 +47,7 @@ async function usingApp(operation) {
   let page;
   try {
     page = await app.firstWindow();
+    await page.setViewportSize({ width: 1440, height: 1000 });
     page.setDefaultTimeout(20000);
     page.on('pageerror', error => errors.push(error.message));
     runtime = await app.evaluate(({ app }) => ({
@@ -88,7 +89,7 @@ await usingApp(async ({ page }) => {
   await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.', exact: true }).waitFor();
   await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
   await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-  await page.locator('.study-original > summary').click();
+  if (await page.locator('.study-original').getAttribute('open') === null) await page.locator('.study-original > summary').click();
   assert.ok((await page.locator('.study-source').innerText()).trim());
   await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill(answer);

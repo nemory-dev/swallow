@@ -2,7 +2,10 @@ import type { AddDocumentInput, LibraryState, ReadingUnit, StudyAction, StudyDoc
 import { requireText, validateFeedback, validateGuide } from './guide.js';
 import { splitPdfSource, validatePdf, unitPage } from './pdf.js';
 import { validateSourceUrl } from './reading.js';
-import { validateTranslations } from './translation.js';
+import { validatePassageTranslations, validateTranslations } from './translation.js';
+import { validateWebBlocks } from './web-source.js';
+import { MAX_SOURCE_QUESTION_NOTES, validateSourceQuestionNote, validateSourceQuestionNotes } from './source-question.js';
+import { PublicError } from '../shared/public-errors.js';
 
 export const MAX_SOURCE_LENGTH = 1_000_000;
 export const MAX_DOCUMENTS = 20;
@@ -45,12 +48,17 @@ export function createDocument(input: AddDocumentInput, options: { id?: string; 
   const title = requireText(input.title, '제목', 160).trim();
   if (typeof input.goal !== 'string' || input.goal.length > 1000) throw new Error('학습 목표는 1,000자 이내로 입력해 주세요.');
   const pdf = input.pdf === undefined ? undefined : validatePdf(input.pdf, input.source);
+  const sourceUrl = input.sourceUrl === undefined ? undefined : validateSourceUrl(input.sourceUrl);
+  const webBlocks = input.webBlocks === undefined ? undefined : validateWebBlocks(input.webBlocks, input.source);
+  if (webBlocks && (!sourceUrl || pdf)) throw new Error('웹 이미지와 표는 웹 자료에만 추가할 수 있습니다.');
   return {
     ...(pdf ? { pdf: structuredClone(pdf) } : {}),
     id: options.id ?? crypto.randomUUID(), title, source: input.source, goal: input.goal.trim(),
     createdAt: options.now ?? new Date().toISOString(), units: pdf ? splitPdfSource(input.source, pdf.pages) : splitSource(input.source),
+    passageVersion: 2,
     position: 0, readUnitIds: [], guides: {}, recalls: {},
-    ...(input.sourceUrl === undefined ? {} : { sourceUrl: validateSourceUrl(input.sourceUrl) }),
+    ...(sourceUrl === undefined ? {} : { sourceUrl }),
+    ...(webBlocks?.length ? { webBlocks } : {}),
   };
 }
 
@@ -74,6 +82,22 @@ export function applyStudyAction(library: LibraryState, action: StudyAction, now
   }
   const doc = getDocument(next, action.documentId);
   switch (action.type) {
+    case 'save-question-note': {
+      const note = validateSourceQuestionNote(action.note, doc), notes = doc.questionNotes ?? [];
+      const existing = notes.find(item => item.id === note.id);
+      if (existing) {
+        if (JSON.stringify(validateSourceQuestionNote(existing, doc)) !== JSON.stringify(note)) throw new PublicError('public.sourceQuestionInvalid');
+        break;
+      }
+      if (notes.length >= MAX_SOURCE_QUESTION_NOTES) throw new PublicError('public.sourceQuestionLimit');
+      doc.questionNotes = [...notes, note];
+      break;
+    }
+    case 'delete-question-note': {
+      requireText(action.noteId, '질문 노트 ID', 200);
+      doc.questionNotes = (doc.questionNotes ?? []).filter(note => note.id !== action.noteId);
+      break;
+    }
     case 'save-pdf-note': {
       const page = doc.pdf?.pages.find(value => value.page === action.page);
       if (!page || typeof action.note !== 'string' || action.note.length > 3000) throw new Error('PDF 페이지와 3,000자 이내 메모를 확인하세요.');
@@ -142,9 +166,16 @@ export function validateLibrary(raw: unknown): LibraryState {
     if (typeof doc.goal !== 'string' || doc.goal.length > 1000) throw new Error('저장된 학습 목표가 잘못되었습니다.');
     date(doc.createdAt);
     const pdf = doc.pdf === undefined ? undefined : validatePdf(doc.pdf, source);
+    if (doc.webBlocks !== undefined) {
+      if (!doc.sourceUrl || pdf) throw new Error('웹 이미지와 표는 웹 자료에만 추가할 수 있습니다.');
+      doc.webBlocks = validateWebBlocks(doc.webBlocks, source);
+    }
     const expected = pdf ? splitPdfSource(source, pdf.pages) : splitSource(source);
+    if (doc.passageVersion !== undefined && doc.passageVersion !== 2) throw new Error('지원하지 않는 읽기 구간 규칙입니다.');
     if (doc.translations !== undefined) validateTranslations(doc.translations, expected);
+    if (doc.passageTranslations !== undefined) validatePassageTranslations(doc.passageTranslations, expected, doc.passageVersion ?? 1);
     if (JSON.stringify(doc.units) !== JSON.stringify(expected)) throw new Error('저장된 읽기 단위가 원문과 다릅니다.');
+    if (doc.questionNotes !== undefined) doc.questionNotes = validateSourceQuestionNotes(doc.questionNotes, doc as unknown as StudyDocument);
     if (!Number.isInteger(doc.position) || (doc.position as number) < 0 || (doc.position as number) >= expected.length) throw new Error('저장된 읽기 위치가 잘못되었습니다.');
     const unitIds = new Set(expected.map(unit => unit.id));
     if (!Array.isArray(doc.readUnitIds) || doc.readUnitIds.some(id => !unitIds.has(id)) || new Set(doc.readUnitIds).size !== doc.readUnitIds.length) throw new Error('저장된 읽음 기록이 잘못되었습니다.');

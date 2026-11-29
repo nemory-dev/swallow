@@ -1,6 +1,7 @@
 import { sameAIIdentity } from '../src/shared/ai-identity.js';
 import { validateResponseLanguage } from '../src/shared/ai-identity.js';
 import { validateTranslationScope } from '../src/learning/translation.js';
+import { readingPassages } from '../src/learning/reading.js';
 import { unitPage } from '../src/learning/pdf.js';
 import { SourceTranslator, TRANSLATION_REVISION } from './translation.js';
 import type { AIResultIdentity, ResponseLanguage, TranslationScope, SourceTranslation, CoachProvider } from '../src/shared/types.js';
@@ -15,9 +16,11 @@ import { applyStudyAction, createDocument, emptyLibrary, getDocument, getUnit } 
 import { requireText } from '../src/learning/guide.js';
 import { LibraryStore } from './library.js';
 import { STUDY_GUIDE_REVISION, STUDY_FEEDBACK_REVISION, StudyCoach, type CoachHint } from './coach.js';
-import { applySessionAction, createStudySession, studyQuestion } from '../src/learning/session.js';
+import { applySessionAction, createStudySession, studyPassage, studyQuestion } from '../src/learning/session.js';
 import { studyInputDocument, termSearchUrl } from './study-input.js';
 import { fetchDocumentUrl } from './document-url.js';
+import { validateSourceQuestionInput, validateSourceQuestionNote } from '../src/learning/source-question.js';
+import type { SourceQuestionInput, SourceQuestionNote } from '../src/shared/types.js';
 
 type StudyAIResult<K extends 'guide' | 'feedback'> = K extends 'guide' ? ReadingGuide : RecallFeedback;
 
@@ -97,24 +100,30 @@ export class AppService {
     this.state.library = await this.store.addDocument(doc, input.folderId);
     this.refreshMetadata(); this.state.notice = null; this.publish();
   }
-  async translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string): Promise<void> {
+  async translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number): Promise<void> {
     try {
       requireText(documentId, '자료 ID', 200);
       validateResponseLanguage(targetLanguage); validateTranslationScope(scope);
       if (unitId !== undefined) requireText(unitId, '읽기 단위 ID', 200);
+      if (scope === 'passage' ? unitId === undefined || passageIndex === undefined || !Number.isSafeInteger(passageIndex) || passageIndex < 0 : passageIndex !== undefined)
+        throw new PublicError('public.translationInvalid');
     } catch { throw new PublicError('public.translationInvalid'); }
     const doc = structuredClone(getDocument(this.state.library, documentId));
     if (this.state.library.activeDocumentId !== documentId) throw new PublicError('public.translationContext');
+    const session = scope === 'passage' ? this.getStudyWorkspace(documentId).session : null;
+    if (scope === 'passage' && (!session || session.unitId !== unitId || session.passageIndex !== passageIndex))
+      throw new PublicError('public.translationContext');
     if (unitId !== undefined) getUnit(doc, unitId);
     const units = (scope === 'document' ? doc.units : [getUnit(doc, unitId ?? doc.units[doc.position]!.id)])
-      .filter(unit => unit.text.trim() && unitPage(doc, unit)?.method !== 'empty');
+      .map(unit => ({ id: unit.id, text: session ? studyPassage(doc, session) : unit.text, page: unitPage(doc, unit) }))
+      .filter(unit => unit.text.trim() && unit.page?.method !== 'empty');
     if (!units.length) throw new PublicError('public.translationEmpty');
     const model = this.requireStudyAI();
     const identity = this.resultIdentity(model, targetLanguage, TRANSLATION_REVISION);
     const generation = this.connectionGeneration, attempt = this.requestGeneration;
     const controller = new AbortController(); this.studyController = controller;
     const request: NonNullable<AppState['busy']> = { kind: 'translation', documentId, unitId: units[0]!.id,
-      startedAt: new Date().toISOString(), targetLanguage, progress: { completed: 0, total: units.length } };
+      startedAt: new Date().toISOString(), targetLanguage, translationScope: scope, progress: { completed: 0, total: units.length } };
     const ensureCurrent = () => {
       if (controller.signal.aborted) throw new PublicError('public.translationCancelled');
       if (generation !== this.connectionGeneration || attempt !== this.requestGeneration || this.state.library.activeDocumentId !== documentId
@@ -125,18 +134,25 @@ export class AppService {
     try {
       for (const unit of units) {
         ensureCurrent(); request.unitId = unit.id;
-        const cached = getDocument(this.state.library, documentId).translations?.[unit.id]?.[targetLanguage];
+        const current = getDocument(this.state.library, documentId);
+        const cached = (session ? current.passageTranslations?.[unit.id]?.[session.passageIndex] : current.translations?.[unit.id])?.[targetLanguage];
         if (!(cached?.sourceText === unit.text && cached.model === model && sameAIIdentity(cached.identity, identity))) {
-          const text = await this.translator.translate(unit.text, targetLanguage, model, controller.signal);
+          const draft = await this.translator.translateDraft(unit.text, targetLanguage, model, controller.signal, session ? undefined : readingPassages(unit.text, doc.passageVersion ?? 1));
           ensureCurrent();
-          const result: SourceTranslation = { sourceText: unit.text, text, targetLanguage, model, identity, createdAt: new Date().toISOString() };
+          const result: SourceTranslation = { ...draft, sourceText: unit.text, targetLanguage, model, identity, createdAt: new Date().toISOString() };
           try {
             await this.update(library => {
               ensureCurrent();
               const target = getDocument(library, documentId);
-              if (library.activeDocumentId !== documentId || library.selectedModel !== model || getUnit(target, unit.id).text !== unit.text)
+              const source = session ? studyPassage(target, session) : getUnit(target, unit.id).text;
+              if (library.activeDocumentId !== documentId || library.selectedModel !== model || source !== unit.text)
                 throw new PublicError('public.translationContext');
-              target.translations = { ...target.translations, [unit.id]: { ...target.translations?.[unit.id], [targetLanguage]: result } };
+              if (session) {
+                const drafts = target.passageTranslations?.[unit.id], index = session.passageIndex;
+                target.passageTranslations = { ...target.passageTranslations, [unit.id]: { ...drafts, [index]: { ...drafts?.[index], [targetLanguage]: result } } };
+              } else {
+                target.translations = { ...target.translations, [unit.id]: { ...target.translations?.[unit.id], [targetLanguage]: result } };
+              }
               return library;
             });
           } catch (error) {
@@ -153,8 +169,12 @@ export class AppService {
     }
   }
   async study(action: StudyAction) { return this.withContextTransition(() => this.studyInContext(action)); }
+  private translatingDocument(documentId: string): boolean {
+    const busy = this.state.busy;
+    return busy?.kind === 'translation' && busy.translationScope === 'document' && busy.documentId === documentId;
+  }
   private async studyInContext(action: StudyAction) {
-    if (action?.type === 'select-unit') this.cancelRequest();
+    if (action?.type === 'select-unit' && !this.translatingDocument(action.documentId)) this.cancelRequest();
     if (action?.type === 'select-document') {
       this.cancelRequest(); this.state.library = await this.store.select(action.documentId);
       this.refreshMetadata(); this.publish(); return;
@@ -164,7 +184,8 @@ export class AppService {
       this.cancelRequest();
     }
     if (this.state.busy && action && 'documentId' in action && this.state.busy.documentId === action.documentId &&
-      (action.type === 'delete-document' || action.type === 'save-recall' || action.type === 'rate-recall' || action.type === 'save-pdf-note')) this.cancelRequest();
+      (action.type === 'delete-document' || action.type === 'rate-recall' || action.type === 'save-pdf-note'
+        || (action.type === 'save-recall' && !this.translatingDocument(action.documentId)))) this.cancelRequest();
     await this.update(library => applyStudyAction(library, action));
   }
   async createFolder(name: string) { const folder = await this.store.createFolder(name); this.refreshMetadata(); this.publish(); return folder; }
@@ -187,7 +208,7 @@ export class AppService {
       const evidence = this.store.evidence(action.term.reference, 6000);
       if (action.term.kind === 'source' && (!action.term.quote || !evidence.text.includes(action.term.quote))) throw new Error('용어 메모의 인용이 원문에 없습니다. 다시 검색하세요.');
     }
-    this.cancelRequest();
+    if (!(['next', 'previous'].includes(action.type) && this.translatingDocument(action.documentId))) this.cancelRequest();
     await this.store.updateStudySession(action.documentId, (session, doc, reference) => {
       if (action.type === 'start') return session ?? createStudySession(doc, reference.sourceHash, undefined, this.responseLanguage());
       if (!session) throw new Error('먼저 공부 시작을 눌러 주세요.');
@@ -196,6 +217,13 @@ export class AppService {
     return this.getStudyWorkspace(action.documentId);
   }
   async saveStudyNote(documentId: string) { return this.withContextTransition(() => this.saveStudyNoteInContext(documentId)); }
+  async completeStudy(documentId: string, answer: string) {
+    return this.withContextTransition(async () => {
+      getDocument(this.state.library, documentId);
+      if (!this.translatingDocument(documentId)) this.cancelRequest();
+      return this.store.completeStudy(documentId, answer, this.responseLanguage());
+    });
+  }
   private async saveStudyNoteInContext(documentId: string) {
     getDocument(this.state.library, documentId);
     this.cancelRequest();
@@ -249,7 +277,7 @@ export class AppService {
     let imported: Awaited<ReturnType<typeof fetchDocumentUrl>> | undefined;
     await this.runStudyAI('guide', documentId, session, async (doc, signal) => {
       if (sourceUrl) {
-        imported = await this.lookupSource(sourceUrl, { signal });
+        imported = await this.lookupSource(sourceUrl, { signal, includeMedia: false });
         const index = Math.max(0, imported.source.toLocaleLowerCase().indexOf(term.trim().toLocaleLowerCase()) - 300);
         const source = imported.source.slice(index, index + 1800);
         const synthetic: StudyDocument = { ...doc, source, pdf: undefined, units: [{ id: session.unitId, start: 0, end: source.length, text: source, section: imported.title }] };
@@ -267,6 +295,40 @@ export class AppService {
     });
     if (!result) throw new Error('용어 설명을 완료하지 못했습니다. 다시 시도하세요.');
     return result;
+  }
+  async askSourceQuestion(input: SourceQuestionInput): Promise<SourceQuestionNote> {
+    if (!input || typeof input !== 'object') throw new PublicError('public.sourceQuestionInvalid');
+    const doc = structuredClone(getDocument(this.state.library, input.documentId));
+    const selected = validateSourceQuestionInput(input, doc);
+    if (this.state.library.activeDocumentId !== doc.id) throw new PublicError('public.contextChanged');
+    const model = this.requireStudyAI(), language = this.responseLanguage();
+    const identity = this.resultIdentity(model, language, STUDY_GUIDE_REVISION);
+    const generation = this.connectionGeneration, attempt = this.requestGeneration;
+    const sourceHash = this.store.sourceReference(doc.id, selected.unitId).sourceHash;
+    const controller = new AbortController(); this.studyController = controller;
+    const request: NonNullable<AppState['busy']> = { kind: 'question', documentId: doc.id, unitId: selected.unitId, startedAt: new Date().toISOString() };
+    const ensureCurrent = () => {
+      if (controller.signal.aborted) throw new Error('학습 요청을 취소했습니다.');
+      if (generation !== this.connectionGeneration || attempt !== this.requestGeneration || this.state.library.activeDocumentId !== doc.id
+        || this.state.library.selectedModel !== model || !sameAIIdentity(this.resultIdentity(model, language, STUDY_GUIDE_REVISION), identity)
+        || this.store.sourceReference(doc.id, selected.unitId).sourceHash !== sourceHash) throw new PublicError('public.contextChanged');
+      validateSourceQuestionInput(selected, getDocument(this.state.library, doc.id));
+    };
+    // Construct the minimal document explicitly: no title, surrounding source, PDF, notes, or learner answers can escape.
+    const source = selected.quote;
+    const isolated: StudyDocument = { id: doc.id, title: '', source, goal: '', createdAt: doc.createdAt,
+      units: [{ id: selected.unitId, start: 0, end: source.length, text: source, section: '' }], position: 0, readUnitIds: [], guides: {}, recalls: {} };
+    this.state.busy = request; this.state.streamText = ''; this.state.notice = null; this.publish();
+    try {
+      ensureCurrent();
+      const guide = await this.coach.run('guide', isolated, selected.unitId, () => {}, model, { sourceQuestion: selected.question, responseLanguage: language }) as ReadingGuide;
+      ensureCurrent();
+      return validateSourceQuestionNote({ ...selected, id: crypto.randomUUID(),
+        answer: [guide.overview, ...guide.keyPoints.map(point => `${point.title}: ${point.explanation}`)].join('\n\n'), model, identity, createdAt: new Date().toISOString() }, doc);
+    } finally {
+      if (this.studyController === controller) this.studyController = null;
+      if (this.state.busy === request) { this.state.busy = null; this.state.streamText = ''; this.publish(); }
+    }
   }
   private responseLanguage(): ResponseLanguage { return this.state.language?.preferences.responseLanguage ?? 'ko'; }
   private resultIdentity(model: string, responseLanguage: ResponseLanguage, promptRevision: number): AIResultIdentity {
