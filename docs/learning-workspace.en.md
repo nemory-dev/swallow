@@ -4,7 +4,7 @@
 
 ## Availability
 
-This guide describes **current main source as of November 30, 2026**. The existing public Mac `v0.1.2-beta.1` and Windows `v0.1.2-windows-beta.1` installers do not include these improvements. No new public release is implied. Apps built from current source, including separately replaced local development installations, may include them. The version string alone does not identify these changes; check the release or build origin.
+This guide covers Mac `v0.1.3-beta.1` and Windows `v0.1.3-windows-beta.1` (app version `0.1.3-beta.1`), dated November 30, 2026. These improvements are not included in the older 0.1.2 installers. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
 
 ## Study, translation and panels
 

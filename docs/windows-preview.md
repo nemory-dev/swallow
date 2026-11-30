@@ -1,8 +1,8 @@
 # Windows x64 베타 실행 안내
 
-**[Windows ChatGPT 베타 다운로드](https://github.com/nemory-dev/swallow/releases/tag/v0.1.2-windows-beta.1)** · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
+**[Windows ChatGPT 베타 다운로드](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-windows-beta.1)** · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
 
-이 문서는 앱 버전 `0.1.2-beta.1`의 Windows x64 ZIP 베타 실행 절차입니다. ChatGPT 공식 구독 연결을 포함하며 파일명에는 기존 패키징 표기인 `trial-unsigned`가 남아 있습니다. 정확한 소스 commit은 릴리스의 `BUILD-INFO.json`, Windows CI 및 합성 인증 시험 범위는 `VERIFICATION-Windows-ko.md`를 확인하세요. **이 버전의 실제 Windows PC·ChatGPT 계정 로그인·스피커/헤드폰 청취는 미확인**입니다. 이전 `0.1.0`의 Windows 25H2 장비 결과를 새 버전의 통과로 계산하지 않습니다. 다른 장비·배율·회사 실행 정책까지 보장하지 않습니다.
+이 문서는 앱 버전 `0.1.3-beta.1`의 Windows x64 ZIP 베타 실행 절차입니다. 학습 화면·번역·공유 응답·질문 노트와 선택적 외부 검색, ChatGPT 공식 구독 연결을 포함하며 파일명에는 기존 패키징 표기인 `trial-unsigned`가 남아 있습니다. 정확한 소스 commit은 릴리스의 `BUILD-INFO.json`, Windows CI 및 합성 인증 시험 범위는 `VERIFICATION-Windows-ko.md`를 확인하세요. **이 버전의 실제 Windows PC·ChatGPT 계정 로그인·스피커/헤드폰 청취는 미확인**입니다. 이전 `0.1.0`의 Windows 25H2 장비 결과를 새 버전의 통과로 계산하지 않습니다. 다른 장비·배율·회사 실행 정책까지 보장하지 않습니다.
 
 ## 준비 사항
 
@@ -13,11 +13,11 @@
 
 ## 파일 확인과 실행
 
-1. [공개 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.2-windows-beta.1)의 **Assets**에서 `Swallow-0.1.2-beta.1-windows-x64-trial-unsigned.zip`, `SHA256SUMS`, `BUILD-INFO.json`을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
+1. [공개 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-windows-beta.1)의 **Assets**에서 `Swallow-0.1.3-beta.1-windows-x64-trial-unsigned.zip`, `SHA256SUMS`, `BUILD-INFO.json`을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
 2. PowerShell에서 파일명이 일치하는지 확인하고 다음 명령으로 해시를 구합니다. `SHA256SUMS`의 같은 파일명 행과 모든 문자가 같아야 합니다.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.2-beta.1-windows-x64-trial-unsigned.zip
+   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.3-beta.1-windows-x64-trial-unsigned.zip
    Get-Content .\SHA256SUMS
    ```
 
@@ -42,7 +42,7 @@ PDF는 파일당 40MB, 최대 300쪽 제한이 있습니다. 가져오기 시간
 
 1. 상단 **AI 연결 → ChatGPT 구독 연결 · 베타**에서 외부 전송·구독 사용량/허용 크레딧·저장·계정 제한 안내를 읽고 동의합니다.
 2. **Continue with ChatGPT**를 누르고 기본 브라우저의 공식 OpenAI 페이지에서 직접 로그인·허용합니다. 거절하거나 앱에서 **로그인 취소**를 누를 수 있습니다. 로컬 callback·브라우저 실행이 회사 정책에 막히면 IT 담당자에게 문의하세요.
-3. **모델 설정**에서 `· ChatGPT` 모델을 선택한 뒤 설명·피드백·번역 초안을 요청합니다. 실행 자격·모델·한도는 OpenAI가 결정하며 무제한 사용을 보장하지 않습니다.
+3. **AI 연결**에서 `· ChatGPT` 모델을 선택한 뒤 설명·피드백·번역 초안을 요청합니다. 실행 자격·모델·한도는 OpenAI가 결정하며 무제한 사용을 보장하지 않습니다.
 4. 재시작 후 **AI 연결 → ChatGPT 모델 확인**으로 저장된 연결을 엽니다. 앱 시작만으로 외부 AI 요청을 보내지 않습니다. **사용량 관리**에서 권한·한도를 확인하고 **ChatGPT 연결 해제**로 원격 철회·로컬 토큰 삭제를 요청합니다.
 
 Windows 인증정보는 Electron의 비동기 OS 보호(DPAPI)를 사용하는 암호화 파일로 저장합니다. 같은 Windows 사용자로 실행되는 다른 프로그램에 대한 완전한 격리는 보장하지 않습니다. 다른 PC/사용자에게 인증 파일을 복사하지 말고 그 환경에서 새로 로그인하세요. 보호 기능이나 저장 권한을 사용할 수 없으면 연결을 중단합니다. SQLite·PDF 학습 자료는 별도로 암호화하지 않습니다.
