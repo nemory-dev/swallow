@@ -175,8 +175,8 @@ try {
   assert.equal(await divider.getAttribute('aria-valuenow'), '320');
   const right = page.getByRole('separator', { name: '보조 패널 너비 조절', exact: true }); await right.focus(); await right.press('ArrowLeft');
   assert.equal(await right.getAttribute('aria-valuenow'), '366');
-  await page.getByRole('button', { name: '자료 목록', exact: true }).click(); assert.equal(await page.locator('.library-pane:visible').count(), 0);
-  await page.getByRole('button', { name: '자료 목록', exact: true }).click();
+  await page.getByRole('button', { name: '자료 목록 접기', exact: true }).click(); assert.equal(await page.locator('.library-pane:visible').count(), 0);
+  await page.getByRole('button', { name: '자료 목록 펼치기', exact: true }).click();
   await page.setViewportSize({ width: 780, height: 850 });
   await page.locator('.library-pane').waitFor({ state: 'hidden' }); await page.locator('.auxiliary-pane').waitFor({ state: 'hidden' });
   assert.ok((await page.locator('.study-pane').boundingBox()).width >= 700);
@@ -193,7 +193,7 @@ try {
   assert.equal(await page.getByRole('button', { name: '보조 패널', exact: true }).evaluate(el => el === document.activeElement), true);
   await page.getByRole('button', { name: '보조 패널', exact: true }).click();
   await page.getByRole('button', { name: '보조 패널 접기', exact: true }).click();
-  await page.getByRole('button', { name: '자료 목록', exact: true }).click();
+  await page.getByRole('button', { name: '자료 목록 펼치기', exact: true }).click();
   await page.locator('.add-button').click(); await page.locator('dialog[open]').waitFor();
   await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => !!document.activeElement.closest('dialog')));
   await page.keyboard.press('Escape'); await page.locator('dialog[open]').waitFor({ state: 'hidden' });

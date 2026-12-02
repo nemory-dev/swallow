@@ -21,6 +21,7 @@ try {
   await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.' }).waitFor();
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(projectRoot, 'tests/fixtures/pdf/diagram.pdf'));
   await page.getByRole('button', { name: /PDF·텍스트 파일 가져오기/ }).click();
+  await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
   await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
   await page.locator('.pdf-page-preview img').waitFor({ timeout: 30000 });
   assert.match(await page.locator('.source-text').innerText(), /Water moves from reservoir A/);
@@ -90,6 +91,10 @@ try {
   await page.getByRole('button', { name: '원문 검색·보관 로컬' }).click();
   await page.locator('.storage-controls summary').click();
   await page.getByRole('button', { name: '현재 문서 압축 보관', exact: true }).click();
+  // Archiving the active document remounts its workspace, including LibraryTools.
+  await page.locator('.library-tools').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '원문 검색·보관 로컬' }).click();
+  await page.locator('.storage-controls summary').click();
   await page.locator('.archive-list').getByRole('button', { name: '복원', exact: true }).waitFor();
   await page.getByRole('textbox', { name: '원문 검색어' }).fill('reservoir');
   await page.getByRole('button', { name: '검색', exact: true }).click();

@@ -295,6 +295,7 @@ async function uiSmoke(app, temporary, fixtures, output, absent) {
     assert.equal(workspace.notes[0].userAnswer, answer);
     await instance.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(fixtures, 'diagram.pdf'));
     await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: 'diagram', exact: true }).waitFor();
     await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
     await page.locator('.pdf-page-preview img').waitFor();

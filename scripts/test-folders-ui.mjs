@@ -61,7 +61,7 @@ try {
   await page.getByRole('button', { name: '폴더 목록 접기', exact: true }).click();
   await page.getByRole('button', { name: 'LangGraph', exact: true }).waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '폴더 목록 펼치기', exact: true }).click();
-  await page.getByRole('button', { name: '자료 메뉴: 폴더 자료', exact: true }).click();
+  await page.getByRole('button', { name: '폴더 변경: 폴더 자료', exact: true }).click();
   await page.getByLabel('폴더 자료 폴더로 이동', { exact: true }).selectOption('');
   await page.waitForFunction(id => globalThis.__folderState.documents.find(doc => doc.id === id).folderId === null, id);
   await page.getByLabel('폴더 자료 폴더로 이동', { exact: true }).selectOption(folderId);
@@ -90,6 +90,7 @@ try {
     const count = (await state()).documents.length;
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, path);
     await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.waitForFunction(count => globalThis.__folderState.documents.length === count + 1, count, { timeout: 30000 });
     snapshot = await state(); assert.equal(snapshot.documents.find(doc => doc.id === snapshot.library.activeDocumentId).folderId, importFolderId);
   }

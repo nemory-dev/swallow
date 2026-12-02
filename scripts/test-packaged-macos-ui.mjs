@@ -111,6 +111,7 @@ await usingApp(async ({ app, page }) => {
   for (const name of ['diagram.pdf', 'scan.pdf']) {
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(directory, name));
     await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: name.replace('.pdf', ''), exact: true }).waitFor();
     // The reading view stays open when importing the second PDF in this launch.
     if (name === 'diagram.pdf') await page.getByRole('button', { name: '자유 읽기', exact: true }).click();

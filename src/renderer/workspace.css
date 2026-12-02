@@ -1,5 +1,7 @@
 .workspace-toolbar { display:flex; align-items:center; justify-content:space-between; padding:8px 18px; gap:12px; border-bottom:1px solid var(--line); }
 .workspace-toolbar .secondary-button { padding:6px 10px; min-height:32px; }
+.library-panel-toggle { display:inline-flex; align-items:center; gap:6px; }
+.library-panel-toggle svg { flex-shrink:0; }
 .workspace-modes { display:flex; gap:4px; }
 .workspace-modes button { font-size:13px; padding:7px 24px; border-radius:5px; }
 .workspace-modes button[aria-pressed="true"] { background:var(--moss); color:white; }

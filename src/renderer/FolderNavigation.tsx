@@ -41,7 +41,9 @@ export function DocumentFolderMenu({ document, folders, pending, move }: {
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
-  return <div className="document-folder-menu"><button className="folder-menu-toggle" aria-label={t('document.menu', { title: document.title })} aria-expanded={open} disabled={pending} onClick={() => setOpen(!open)}>⋯</button>
-    {open && <label className="document-folder-select">{t('folder.move')}<select aria-label={t('document.moveToFolder', { title: document.title })} value={document.folderId ?? ''} disabled={pending} onChange={event => move(document.id, event.target.value || null)}><option value="">{t('folder.unfiled')}</option>{folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
+  const folderName = folders.find(folder => folder.id === document.folderId)?.name ?? t('folder.unfiled');
+  return <div className="document-folder-menu">
+    <div className="document-folder-summary"><span className="document-folder-name" title={folderName}>{folderName}</span><button className="document-folder-toggle" aria-label={t('document.menu', { title: document.title })} aria-controls={`document-folder-${document.id}`} aria-expanded={open} disabled={pending} onClick={() => setOpen(!open)}>{t('folder.change')} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button></div>
+    {open && <label className="document-folder-select">{t('folder.move')}<select id={`document-folder-${document.id}`} aria-label={t('document.moveToFolder', { title: document.title })} value={document.folderId ?? ''} disabled={pending} onChange={event => move(document.id, event.target.value || null)}><option value="">{t('folder.unfiled')}</option>{folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
   </div>;
 }

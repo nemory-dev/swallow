@@ -14,6 +14,19 @@ export function VisualEvidenceList({ evidence, onPage, responseLanguage = 'ko' }
   </div>)}</div>;
 }
 
+export function PdfPassageSource({ bridge, doc, unit, pending }: {
+  bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; pending: boolean;
+}) {
+  const { t } = useLanguage();
+  const page = unitPage(doc, unit)?.page;
+  if (!page) return null;
+  return <details className="study-pdf" open>
+    <summary>{t('study.pdfSource', { page })}</summary>
+    <p className="small-copy">{t('pdf.passageFiguresHelp')}</p>
+    <PdfReader bridge={bridge} doc={doc} unit={unit} requestedPage={null} pending={pending} />
+  </details>;
+}
+
 export function PdfReader({ bridge, doc, unit, requestedPage, pending }: {
   bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; requestedPage: { page: number } | null; pending: boolean;
 }) {
@@ -78,7 +91,7 @@ export function PdfReader({ bridge, doc, unit, requestedPage, pending }: {
     {loading && <p role="status" className="small-copy">{t('pdf.loading')}</p>}
     {error && <p className="inline-error" role="alert">{localizeText(error)} <button className="text-button" onClick={() => setRetry(value => value + 1)}>{t('pdf.retry')}</button></p>}
     {image && <button className="pdf-page-preview" aria-label={t('pdf.zoomPage', { page })} onClick={() => { setZoom(100); dialog.current?.showModal(); }}><img src={image} alt={t('pdf.pageAlt', { page })} /></button>}
-    <p className="small-copy">{metadata.method === 'ocr' ? t('pdf.ocrHelp') : metadata.method === 'empty' ? t('pdf.emptyHelp') : t('pdf.textHelp')} {t('pdf.sendPage', { page: currentPage })}</p>
+    <p className="small-copy">{metadata.method === 'ocr' ? t('pdf.ocrHelp') : metadata.method === 'empty' ? t('pdf.emptyHelp') : t('pdf.textHelp')} {t('pdf.passagePage', { page: currentPage })}</p>
     <details className="pdf-note"><summary>{t('pdf.figureNote')}</summary><p className="small-copy">{t('pdf.figureNoteHelp')}</p>
       {noteError && <p className="inline-error" role="alert">{errorText(new Error(noteError))}</p>}<textarea lang="" aria-label={t('pdf.noteLabel', { page })} value={note} maxLength={3000} disabled={saving || pending} onChange={event => editNote(event.target.value)} />
       <button className="secondary-button" disabled={saving || pending || note.trim() === (metadata.note ?? '')} onClick={() => void saveNote().catch(() => {})}>{saving ? t('common.saving') : t('pdf.saveNote')}</button>

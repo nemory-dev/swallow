@@ -60,7 +60,7 @@ export function WorkspaceLayout({ mode, onMode, documentId, children }: { mode: 
   const style = { '--left-width': `${panels.leftClosed ? 0 : panels.left}px`, '--right-width': `${panels.rightClosed ? 0 : panels.right}px` } as CSSProperties;
   return <Context.Provider value={{ mode, panels, change, openRight, closeRight }}>
     <div className="workspace-toolbar">
-      <button className="secondary-button" aria-controls="library-panel" aria-expanded={!panels.leftClosed} onClick={() => toggle('left')}>{t('ux.libraryToggle')}</button>
+      <button className="secondary-button library-panel-toggle" aria-controls="library-panel" aria-expanded={!panels.leftClosed} onClick={() => toggle('left')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d={panels.leftClosed ? 'm13 9 3 3-3 3' : 'm17 9-3 3 3 3'} /></svg>{t(panels.leftClosed ? 'ux.expandLibrary' : 'ux.collapseLibrary')}</button>
       <div className="workspace-modes" role="group" aria-label={t('ux.activity')}>
         <button aria-pressed={mode === 'study'} onClick={() => onMode('study')}>{t('ux.study')}</button>
         <button aria-pressed={mode === 'translate'} onClick={() => { onMode('translate'); openRight(); }}>{t('ux.translate')}</button>
