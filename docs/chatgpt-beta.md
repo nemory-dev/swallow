@@ -1,6 +1,6 @@
 # ChatGPT 구독 연결 베타
 
-대상 버전 기준일: 2026-11-30. 대상: [Mac `v0.1.3-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-beta.1)·[Windows `v0.1.3-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-windows-beta.1)(앱 내부 버전 모두 `0.1.3-beta.1`)와 해당 소스. 이전 공개 `0.1.0` 계열 설치본에는 이 기능이 없습니다. 두 플랫폼의 사용자용 배포 단계 명칭은 **베타**이며 서명·공증·지원 기기 확대를 의미하지 않습니다.
+대상 버전 기준일: 2026-12-02. 대상: [Mac `v0.1.4-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)·[Windows `v0.1.4-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)(앱 내부 버전 모두 `0.1.4-beta.1`)와 해당 소스. 이전 공개 `0.1.0` 계열 설치본에는 이 기능이 없습니다. 두 플랫폼의 사용자용 배포 단계 명칭은 **베타**이며 서명·공증·지원 기기 확대를 의미하지 않습니다.
 
 ## 이번 버전의 연결 범위
 
@@ -14,7 +14,7 @@ Gemini·Claude에 요청문을 복사하고 사용자가 공식 웹앱에서 직
 
 ## 연결과 사용
 
-1. [Windows 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-windows-beta.1)의 ZIP 또는 [Mac 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.3-beta.1)의 DMG를 설치해 엽니다. 소스 실행에는 [README의 개발 환경](../README.md#소스로-실행하기--개발자용)이 필요합니다.
+1. [Windows 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)의 ZIP 또는 [Mac 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)의 DMG를 설치해 엽니다. 소스 실행에는 [README의 개발 환경](../README.md#소스로-실행하기--개발자용)이 필요합니다.
 2. 상단 **AI 연결 → ChatGPT 구독 연결 · 베타**에서 외부 전송·사용량·저장·계정 제한 안내를 읽고 동의합니다.
 3. **Continue with ChatGPT**를 누릅니다. 기본 브라우저의 OpenAI 페이지에서 본인이 로그인하고 구독 사용을 허용합니다. 브라우저에서 동의를 거절하거나 앱의 **로그인 취소**를 누를 수 있습니다.
 4. 처음 연결하면 구독 사용 안내가 표시됩니다. 상단 **AI 연결**에서 `· ChatGPT` 모델을 직접 선택한 뒤 설명·피드백·번역 초안을 요청합니다. 사용 가능한 모델은 계정별 공식 목록에서 가져옵니다.
@@ -47,7 +47,7 @@ Gemini·Claude에 요청문을 복사하고 사용자가 공식 웹앱에서 직
 
 공식 OAuth PKCE·state·nonce·JWT 서명/issuer/audience/만료/동일 사용자 검사, 발급 client ID와 안정된 host ID 보존, 원자적 암호화 저장, refresh 직렬화, 한도 오류와 취소 처리를 포함합니다. 요청은 공식 `/v1/models` 및 `/v1/responses`만 사용하며 `store:false`·스트리밍 완료 확인을 적용합니다. 인증 오류의 원문·토큰은 UI로 전달하지 않습니다. JWT 검증에는 MIT 라이선스 `jose`를 사용합니다.
 
-이번 0.1.3-beta.1의 플랫폼별 자동 테스트·패키지·합성 인증 검증 범위는 각 릴리스의 VERIFICATION 문서와 BUILD-INFO.json을 확인하세요. 합성 인증·응답 시험과 실제 계정 사용은 구분합니다. **실제 OpenAI 계정의 로그인·추론·외부 검색, Mac Keychain 복원, 물리 음성 청취, 개별 사용량 차감·실제 서버 철회는 이번 릴리스에서 미검증입니다.** 이전 버전의 Mac 실계정 결과를 이번 설치본의 실계정 검증으로 계산하지 않습니다.
+이번 0.1.4-beta.1의 플랫폼별 자동 테스트·패키지·합성 인증 검증 범위는 각 릴리스의 VERIFICATION 문서와 BUILD-INFO.json을 확인하세요. 합성 인증·응답 시험과 실제 계정 사용은 구분합니다. **실제 OpenAI 계정의 로그인·추론·외부 검색, Mac Keychain 복원, 물리 음성 청취, 개별 사용량 차감·실제 서버 철회는 이번 릴리스에서 미검증입니다.** 이전 버전의 Mac 실계정 결과를 이번 설치본의 실계정 검증으로 계산하지 않습니다.
 
 개발 검증은 Node 24에서 다음 명령을 사용합니다.
 

@@ -4,7 +4,13 @@
 
 ## Availability
 
-This guide covers Mac `v0.1.3-beta.1` and Windows `v0.1.3-windows-beta.1` (app version `0.1.3-beta.1`), dated November 30, 2026. These improvements are not included in the older 0.1.2 installers. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
+This guide covers Mac `v0.1.4-beta.1` and Windows `v0.1.4-windows-beta.1` (app version `0.1.4-beta.1`), dated December 2, 2026. These improvements are not included in the older 0.1.2 installers. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
+
+## PDF figures and folders
+
+PDF study passages show the full original page containing that passage below the text. Select the page to enlarge it. Translation and the recall source disclosure also include the page. Moving to another passage returns the preview to its linked page; browsing PDF pages does not move the study position. Existing imported PDFs work when their saved originals remain available. Figures are not individually cropped or sent to AI. If a page fails to load, check the saved original and retry.
+
+Choose a study folder before importing a PDF or text file. Use **Change folder** beside a document to move it later. **Collapse library** and **Expand library** show the current action. These operations preserve the source, translations, answers and notes.
 
 ## Study, translation and panels
 
