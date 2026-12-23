@@ -277,11 +277,11 @@ async function uiSmoke(app, temporary, fixtures, output, absent) {
     finally { await instance.close(); }
   }
   await launch(async ({ page }) => {
-    await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
-    await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-    await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+    await page.getByRole('button', { name: '예제 읽어보기', exact: true }).click();
+    await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
     await page.getByRole('textbox', { name: '내 답변', exact: true }).fill(answer);
-    await page.getByRole('button', { name: '답변 저장하고 요점노트 보기', exact: true }).click();
+    await page.locator('.study-more > summary').click();
+    await page.getByRole('button', { name: '요점노트 미리보기', exact: true }).click();
     await page.getByRole('button', { name: '요점노트 저장', exact: true }).click();
     await page.getByRole('heading', { name: '한 부분을 공부하고 노트로 남겼어요.', exact: true }).waitFor();
     sampleId = (await page.evaluate(() => window.swallow.getState())).library.activeDocumentId;
@@ -297,7 +297,7 @@ async function uiSmoke(app, temporary, fixtures, output, absent) {
     await page.getByRole('button', { name: /^파일 가져오기/ }).click();
     await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: 'diagram', exact: true }).waitFor();
-    await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+    await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
     await page.locator('.pdf-page-preview img').waitFor();
     await page.waitForFunction(() => { const image = document.querySelector('.pdf-page-preview img'); return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0; });
     assert.match(await page.locator('.source-text').innerText(), /Water moves from reservoir A/);

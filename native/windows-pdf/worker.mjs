@@ -21,7 +21,7 @@ try {
     checkParent();
     setInterval(checkParent, 200).unref();
   }
-  if ((args[0] === 'inspect' && args.length !== 2) || (args[0] === 'render' && args.length !== 3)) throw new PdfFailure('request');
+  if ((['inspect', 'structure'].includes(args[0]) && args.length !== 2) || (args[0] === 'render' && args.length !== 3)) throw new PdfFailure('request');
   const value = await processPdf(args[0], args[1], args[2] === undefined ? undefined : Number(args[2]));
   frame = { ok: true, value };
 } catch (error) { status = 1; frame = { ok: false, error: error instanceof PdfFailure ? error.code : 'invalid' }; }

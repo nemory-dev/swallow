@@ -96,3 +96,24 @@ export function assertMacHost({ platform = process.platform, arch = process.arch
   if (arch !== 'arm64') throw new Error('Apple Silicon (arm64) is required to package this app.');
   if (node.split('.')[0] !== '24') throw new Error('Node 24 is required. Check node --version.');
 }
+
+// macOS renders and runs OCR with PDFKit/Vision. Only the PDF.js text reader is needed.
+export async function stagePdfReader(root, destination) {
+  const dep = 'node_modules/pdfjs-dist';
+  const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
+  await assertRegularPath(root, dep + '/package.json');
+  const { version } = JSON.parse(await readFile(join(root, dep, 'package.json'), 'utf8'));
+  if (!version || version !== lock.packages[dep]?.version || version !== lock.packages[''].devDependencies['pdfjs-dist']) {
+    throw new Error('Installed pdfjs-dist differs from the pinned version. Run npm ci.');
+  }
+  for (const name of ['runtime.mjs', 'worker.mjs']) {
+    const path = 'dist-electron/native/pdf-runtime/' + name;
+    await assertRegularPath(root, path);
+    await copyTree(join(root, path), join(destination, name));
+  }
+  for (const name of ['package.json', 'LICENSE', 'cmaps', 'legacy/build/pdf.mjs', 'legacy/build/pdf.worker.mjs']) {
+    await assertRegularPath(root, dep + '/' + name);
+    await copyTree(join(root, dep, name), join(destination, dep, name));
+  }
+  return { path: dep, version };
+}

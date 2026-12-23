@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { packager } from '@electron/packager';
 import { listPackage } from '@electron/asar';
-import { assertMacHost, stageMacApp } from './macos-package.mjs';
+import { assertMacHost, stageMacApp, stagePdfReader } from './macos-package.mjs';
 import { verifyMacBundle } from './macos-signing.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -39,10 +39,12 @@ async function main() {
       await writeFile(join(licenses, file), await readFile(join(root, 'node_modules/electron/dist', file)));
     }
     const staged = await stageMacApp({ root, stage, native });
+    const pdfRuntime = join(temporary, 'pdf-runtime');
+    staged.dependencies.push(await stagePdfReader(root, pdfRuntime));
     const [appDirectory] = await packager({
       dir: stage, out: output, name: 'Swallow', platform: 'darwin', arch: 'arm64', electronVersion,
       appBundleId: 'io.github.nemory-dev.swallow', appVersion: staged.version,
-      asar: true, prune: false, extraResource: [native, licenses],
+      asar: true, prune: false, extraResource: [native, licenses, pdfRuntime],
       extendInfo: { LSMinimumSystemVersion: '15.0' }, extendHelperInfo: { LSMinimumSystemVersion: '15.0' },
       asarIntegrityDigest: false,
       // Seal nested code and resources locally without certificates, profiles or Apple services.

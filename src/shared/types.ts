@@ -37,7 +37,8 @@ export interface AIResultIdentity {
 }
 export type Rating = 'again' | 'hard' | 'good';
 export interface ReadingUnit { id: string; start: number; end: number; text: string; section: string }
-export interface PdfPage { page: number; start: number; end: number; method: 'text' | 'ocr' | 'empty'; note?: string }
+export interface PdfSegment { end: number; section: string; table?: true }
+export interface PdfPage { segments?: PdfSegment[]; page: number; start: number; end: number; method: 'text' | 'ocr' | 'empty'; note?: string }
 export interface PdfSource { assetId: string; pages: PdfPage[] }
 export interface VisualEvidence { page: number; description: string; uncertainty: string }
 export interface PdfImportState { status: 'idle' | 'importing' | 'saving'; message: string }
@@ -76,6 +77,7 @@ export type WebBlock = ({ kind: 'image'; alt: string; dataUrl?: string }
   | { kind: 'table'; caption: string; rows: WebTableCell[][] }
   | { kind: 'rich'; text: string; tree: RichNode; width: number; height: number }) & { start: number; end: number };
 export interface StudyDocument {
+  sample?: 'recall-v1';
   id: string; title: string; source: string; goal: string; createdAt: string;
   passageVersion?: 2;
   sourceUrl?: string;
@@ -94,12 +96,19 @@ export interface LibraryState {
 }
 export interface DocumentSummary {
   folderId?: string | null;
-  id: string; title: string; unitCount: number; readCount: number; recallCount: number;
+  id: string; title: string; unitCount: number; readCount: number; recallCount: number; noteCount?: number; revisitCount?: number; studyPosition?: number;
   archived: boolean; lastUsedAt: string;
 }
 export interface LearningFolder { id: string; name: string; createdAt: string }
 export type LibraryScope = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder'; folderId: string };
-export interface DueReview { documentId: string; unitId: string; position: number; reviewAt: string }
+export type ReviewPrompt = { kind: 'default' } | { kind: 'personal'; text: string }
+  | { kind: 'original'; text: string; language: ResponseLanguage };
+export interface DueReview {
+  documentId: string; unitId: string; position: number; reviewAt: string;
+  noteId?: string; passageIndex?: number; section?: string; page?: number;
+  /** Display only. Section reviews without a study note have no prompt. */
+  prompt?: ReviewPrompt;
+}
 export interface EvidenceReference { documentId: string; unitId: string; sourceHash: string }
 export interface SearchHit extends EvidenceReference {
   title: string; section: string; page?: number; start: number; end: number;
@@ -113,6 +122,7 @@ export interface TermNote {
   sourceTitle?: string; sourceUrl?: string; quote?: string; reference?: EvidenceReference;
 }
 export interface StudySession {
+  sample?: 'recall-v1';
   responseLanguage?: ResponseLanguage;
   documentId: string; sourceHash: string; unitId: string; passageIndex: number;
   step: StudyStep; answer: string; unknown: boolean; terms: TermNote[];
@@ -123,6 +133,8 @@ export interface StudySession {
 }
 export interface LearningAttempt { question: string; answer: string }
 export interface StudyNote {
+  /** Optional review prompt, independent of the question used for feedback. */
+  reviewQuestion?: string;
   responseLanguage?: ResponseLanguage; guideIdentity?: AIResultIdentity;
   id: string; source: EvidenceReference; passageIndex: number; page?: number;
   title: string; summary: string; summaryOrigin: 'ai' | 'source'; sourceExcerpt: string;
@@ -140,6 +152,7 @@ export type SessionAction =
   | { type: 'relearn'; documentId: string; answer: string }
   | { type: 'next'; documentId: string }
   | { type: 'previous'; documentId: string }
+  | { type: 'pdf-section'; documentId: string; unitId: string }
   | { type: 'add-term'; documentId: string; term: TermNote };
 export type ExplanationStyle = 'brief' | 'simple' | 'example' | 'relearn';
 export interface MigrationReport {
@@ -172,7 +185,9 @@ export type StudyAction =
   | { type: 'rate-recall'; documentId: string; unitId: string; rating: Rating }
   | { type: 'delete-document'; documentId: string }
   | { type: 'select-model'; model: string };
-export interface AddDocumentInput { title: string; source: string; goal: string; sourceUrl?: string; webBlocks?: WebBlock[]; pdf?: PdfSource; folderId?: string | null }
+export interface AddDocumentInput {
+  sample?: 'recall-v1';
+  title: string; source: string; goal: string; sourceUrl?: string; webBlocks?: WebBlock[]; pdf?: PdfSource; folderId?: string | null }
 export interface SharedResponseChoice { id: string; title: string; preview: string }
 export interface ImportedDocument { title: string; source: string; sourceUrl: string; webBlocks?: WebBlock[]; sharedResponses?: SharedResponseChoice[]; selectedResponseId?: string }
 export interface SpeechVoice { id: string; name: string; lang: string }
@@ -196,6 +211,10 @@ export interface SwallowBridge {
   onUpdateState(listener: (state: UpdateState) => void): () => void;
   checkForUpdates(): Promise<void>;
   installUpdate(): Promise<void>;
+  getStudyNote(noteId: string): Promise<StudyNote>;
+  setReviewQuestion(noteId: string, value: string | null): Promise<StudyNote>;
+  reviewFigure(noteId: string): Promise<{ image: string; memo: string }>;
+  scheduleNoteReview(noteId: string, rating: Rating | null): Promise<void>;
   getStudyWorkspace(documentId: string): Promise<StudyWorkspace>;
   studySession(action: SessionAction): Promise<StudyWorkspace>;
   explainStudy(documentId: string, style: ExplanationStyle): Promise<StudyWorkspace>;
@@ -217,6 +236,7 @@ export interface SwallowBridge {
   getState(): Promise<AppState>;
   onState(listener: (state: AppState) => void): () => void;
   addDocument(input: AddDocumentInput): Promise<void>;
+  studyPdfCopy?(documentId: string): Promise<void>;
   importDocument(folderId?: string | null): Promise<void>;
   cancelImport(): Promise<void>;
   onImportState(listener: (state: PdfImportState) => void): () => void;

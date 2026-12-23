@@ -116,7 +116,7 @@ const translationStatus = () => page.locator('.translation-status');
 const previousFromSource = name => page.locator('.translation-source-view').getByRole('button', { name, exact: true });
 const nextFromTranslation = name => page.locator('.translation-source-view .study-actions').getByRole('button', { name, exact: true });
 const setMode = mode => page.locator('.workspace-modes button').nth(mode === 'study' ? 0 : 1).click();
-const startStudy = async (translate = true) => { await setMode('study'); await page.locator('.study-start').getByRole('button').click(); if (translate) await setMode('translate'); };
+const startStudy = async (translate = true) => { await setMode('study'); await page.locator('.study-start, .study-original').first().waitFor(); if (await page.locator('.study-start').isVisible()) await page.locator('.study-start .primary-button').click(); if (translate) await setMode('translate'); };
 async function waitIdle() { await waitUntil(async () => !(await state()).busy, 'request completion'); }
 async function waitPassageTranslation(id, unitId, passageIndex, language) {
   await waitUntil(async () => {
@@ -367,6 +367,7 @@ try {
   await page.getByRole('button', { name: en('study.legacy'), exact: true }).click();
   const recall = 'Save this recall while the document is translating.';
   await setMode('study');
+  await page.locator('.long-answer').click();
   await page.locator('.recall-input').fill(recall);
   await setMode('translate');
   await panel().getByRole('combobox', { name: en('translation.targetLanguage'), exact: true }).selectOption('en');

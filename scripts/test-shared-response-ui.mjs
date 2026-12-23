@@ -61,7 +61,7 @@ try {
   const images=doc.webBlocks.reduce((n,b)=>n+(b.kind==='rich'?countTag(b.tree,'img'):b.kind==='image'?1:0),0);
   assert.equal(images,live?13:1);assert.doesNotMatch(doc.source,/\[Image unavailable\]/);
   assert.equal(tables,live?25:1);assert.ok(svg>0);
-  await page.getByRole('button',{name:'자유 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'길게 읽기',exact:true}).click();
   await page.setViewportSize({width:1460,height:2100});
   await page.locator('.reading-pane .web-source-rich').filter({hasText:diagramText}).first().locator('.rich-source-expand').click();
   await page.locator('.rich-source-dialog[open]').waitFor();
@@ -99,7 +99,7 @@ try{
   await app.evaluate(({session})=>{session.defaultSession.webRequest.onBeforeRequest({urls:['https://*/*','http://*/*']},(_d,cb)=>cb({cancel:true}));});
   const state=await page.evaluate(()=>window.swallow.getState());const doc=state.library.documents.find(d=>d.id===savedId);
   assert.equal(doc.source,expected);assert.ok(doc.webBlocks.length);
-  await page.getByRole('button',{name:'자유 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'길게 읽기',exact:true}).click();
   await page.locator('.reading-pane .web-source-rich').filter({hasText:diagramText}).first().locator('.rich-source-expand').click();await page.locator('.rich-source-dialog[open]').waitFor();
   await page.screenshot({path:join(output,'offline-restored.png')});
   assert.equal(errors.length,0,JSON.stringify(errors));

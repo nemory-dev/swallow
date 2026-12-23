@@ -5,11 +5,12 @@ import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { gzip, gzipSync, gunzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
-import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, MigrationReport, RecallRecord, SearchHit, SourceEvidence, StorageInfo, StudyDocument, StudySession, StudyNote, StudyWorkspace } from '../src/shared/types.js';
-import { emptyLibrary, validateLibrary } from '../src/learning/document.js';
+import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, MigrationReport, Rating, RecallRecord, SearchHit, SourceEvidence, StorageInfo, StudyDocument, StudySession, StudyNote, StudyWorkspace } from '../src/shared/types.js';
+import { emptyLibrary, nextReviewAt, validateLibrary } from '../src/learning/document.js';
+import { reviewPrompt, reviewSections } from '../src/learning/review.js';
 import { unitPage } from '../src/learning/pdf.js';
 import { validatePdf } from '../src/learning/pdf.js';
-import { createStudyNote, prepareStudyCompletion, validateStudyNote, validateStudySession } from '../src/learning/session.js';
+import { createStudyNote, prepareStudyCompletion, withReviewQuestion, validateStudyNote, validateStudySession } from '../src/learning/session.js';
 import { initializeSchema, verifyDatabase } from './library-schema.js';
 import type { LearningFolder, LibraryScope } from '../src/shared/types.js';
 import { folderNameKey, normalizeFolderName, validateFolderId, validateScope } from '../src/learning/folders.js';
@@ -97,7 +98,7 @@ export class LibraryStore {
       this.db = new DatabaseSync(this.databasePath, { enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false });
       this.identity = statSync(this.databasePath);
       await chmod(this.databasePath, 0o600);
-      await this.backupBeforeFolders();
+      await this.backupBeforeMigration();
       initializeSchema(this.db); verifyDatabase(this.db);
       if (!this.setting('initialized', false)) await this.migrate();
       this.refresh(); this.loaded = true; return this.snapshot();
@@ -107,11 +108,13 @@ export class LibraryStore {
       throw new Error('SQLite 저장소를 열거나 이전하지 못했습니다. 기존 library.json·pdf·백업을 보존하고 저장 권한과 디스크 공간을 확인하세요.');
     }
   }
-  private async backupBeforeFolders() {
+  private async backupBeforeMigration() {
     const db = this.database(), version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-    if (version !== 1 && version !== 2) return;
+    if (![1, 2, 3].includes(version)) return;
     verifyDatabase(db);
-    const backup = join(dirname(this.databasePath), `library.pre-folders-v${version}.sqlite`);
+    const migration = version === 3 ? 'note-reviews' : 'folders';
+    const base = join(dirname(this.databasePath), `library.pre-${migration}-v${version}`);
+    let backup = `${base}.sqlite`;
     const verify = (path: string) => {
       const copy = new DatabaseSync(path, { readOnly: true });
       try {
@@ -119,8 +122,13 @@ export class LibraryStore {
         if (Number(copy.prepare('PRAGMA user_version').get()!.user_version) !== version) throw new Error('이전 백업의 버전이 다릅니다. 기존 백업을 확인하세요.');
       } finally { copy.close(); }
     };
-    try { await stat(backup); verify(backup); return; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    try {
+      await stat(backup);
+      verify(backup);
+      if (version !== 3) return;
+      // A restored v3 library may have new work since a previous upgrade.
+      backup = `${base}-${randomUUID()}.sqlite`;
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const temporary = `${backup}.${randomUUID()}.tmp`;
     try {
       db.prepare('VACUUM INTO ?').run(temporary); await chmod(temporary, 0o600); verify(temporary);
@@ -333,8 +341,100 @@ export class LibraryStore {
       this.refresh(); return this.snapshot();
     });
   }
-  catalog(): DocumentSummary[] { return this.database().prepare('SELECT d.id,d.title,d.unit_count,d.read_count,d.recall_count,d.archived_at,d.last_used_at,f.folder_id FROM documents d LEFT JOIN document_folders f ON f.document_id=d.id ORDER BY d.ordinal DESC').all().map(r => ({ id: String(r.id), folderId: r.folder_id === null ? null : String(r.folder_id), title: String(r.title), unitCount: Number(r.unit_count), readCount: Number(r.read_count), recallCount: Number(r.recall_count), archived: r.archived_at !== null, lastUsedAt: String(r.last_used_at) })); }
-  due(now = new Date().toISOString()): DueReview[] { return this.database().prepare(`SELECT r.document_id,r.unit_id,r.review_at,c.position FROM recalls r JOIN documents d ON d.id=r.document_id JOIN chunks c ON c.document_id=r.document_id AND c.unit_id=r.unit_id WHERE d.archived_at IS NULL AND julianday(r.review_at)<=julianday(?) ORDER BY julianday(r.review_at),r.document_id,c.position`).all(now).map(r => ({ documentId: String(r.document_id), unitId: String(r.unit_id), position: Number(r.position), reviewAt: String(r.review_at) })); }
+  catalog(): DocumentSummary[] { return this.database().prepare(`SELECT d.id,d.title,d.unit_count,d.read_count,d.recall_count,d.archived_at,d.last_used_at,f.folder_id,
+      (SELECT count(*) FROM study_notes n WHERE n.document_id=d.id AND n.source_hash=d.source_hash) AS note_count,
+      (SELECT count(*) FROM study_notes n WHERE n.document_id=d.id AND n.source_hash=d.source_hash
+          AND CASE WHEN json_valid(n.value) THEN json_extract(n.value, '$.unknown') END = 1) AS revisit_count,
+      c.position AS study_position FROM documents d
+      LEFT JOIN document_folders f ON f.document_id=d.id
+      LEFT JOIN study_sessions s ON s.document_id=d.id
+      LEFT JOIN chunks c ON c.document_id=d.id AND c.unit_id=CASE WHEN json_valid(s.value) THEN json_extract(s.value,'$.unitId') END
+      ORDER BY d.ordinal DESC`).all().map(r => ({ id: String(r.id), folderId: r.folder_id === null ? null : String(r.folder_id), title: String(r.title), unitCount: Number(r.unit_count), readCount: Number(r.read_count), recallCount: Number(r.recall_count), noteCount: Number(r.note_count), revisitCount: Number(r.revisit_count), studyPosition: r.study_position === null ? undefined : Number(r.study_position), archived: r.archived_at !== null, lastUsedAt: String(r.last_used_at) })); }
+  due(now = new Date().toISOString()): DueReview[] {
+    const db = this.database();
+    const rows = db.prepare(`
+      SELECT r.document_id AS document_id,r.unit_id,r.review_at AS review_at,c.position AS position,NULL AS note_id,NULL AS passage_index,c.section AS section,c.page AS page,
+        c.start,c.end,NULL AS question,NULL AS review_question,NULL AS language
+      FROM recalls r JOIN documents d ON d.id=r.document_id
+      JOIN chunks c ON c.document_id=r.document_id AND c.unit_id=r.unit_id
+      WHERE d.archived_at IS NULL AND julianday(r.review_at)<=julianday(?)
+      UNION ALL
+      SELECT n.document_id,c.unit_id,r.review_at,c.position,n.id,json_extract(n.value,'$.passageIndex'),c.section,c.page,
+        c.start,c.end,json_extract(n.value,'$.question'),json_extract(n.value,'$.reviewQuestion'),json_extract(n.value,'$.responseLanguage')
+      FROM note_reviews r JOIN study_notes n ON n.id=r.note_id
+      JOIN documents d ON d.id=n.document_id AND d.source_hash=n.source_hash
+      JOIN chunks c ON c.document_id=n.document_id AND c.unit_id=json_extract(n.value,'$.source.unitId')
+      WHERE d.archived_at IS NULL AND r.review_at<=?
+      ORDER BY review_at, document_id, position, passage_index
+    `).all(now, now);
+    // Only headed text needs disambiguation. Read each such source once in one batch, never per note.
+    const headed = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (row.page || row.section === '본문') continue;
+      const id = String(row.document_id);
+      const group = headed.get(id) ?? [];
+      group.push(row);
+      headed.set(id, group);
+    }
+    if (headed.size) {
+      for (const doc of db.prepare(`SELECT id,source,json_extract(metadata,'$.passageVersion') AS version
+        FROM documents WHERE id IN (SELECT value FROM json_each(?))`).iterate(JSON.stringify([...headed.keys()]))) {
+        const section = reviewSections(String(doc.source), doc.version === 2 ? 2 : 1);
+        for (const row of headed.get(String(doc.id))!) {
+          row.section = section(Number(row.start), Number(row.end), Number(row.passage_index ?? 0)) ?? null;
+        }
+      }
+    }
+    return rows.map(row => {
+      const item: DueReview = {
+        documentId: String(row.document_id), unitId: String(row.unit_id),
+        position: Number(row.position), reviewAt: String(row.review_at),
+        ...(row.section ? { section: String(row.section) } : {}),
+        ...(row.page ? { page: Number(row.page) } : {}),
+      };
+      if (row.note_id === null) return item;
+      return { ...item, noteId: String(row.note_id), passageIndex: Number(row.passage_index),
+        prompt: reviewPrompt({ question: row.question, reviewQuestion: row.review_question, responseLanguage: row.language }) };
+    });
+  }
+  getStudyNote(noteId: string): StudyNote {
+    const row = this.database().prepare(`SELECT n.document_id,n.value,n.source_hash
+      FROM study_notes n JOIN documents d ON d.id=n.document_id AND d.source_hash=n.source_hash
+      WHERE n.id=? AND d.archived_at IS NULL`).get(noteId);
+    if (!row) throw new Error('자료를 찾을 수 없습니다.');
+    const note = validateStudyNote(parse(row.value), this.readDocument(String(row.document_id)), String(row.source_hash));
+    if (note.id !== noteId) throw new Error('노트 구간과 ID가 잘못되었습니다.');
+    return note;
+  }
+  reviewPage(noteId: string) {
+    const note = this.getStudyNote(noteId);
+    const pdf = this.readSource(note.source.documentId).pdf;
+    const page = pdf?.pages.find(p => p.page === note.page);
+    if (!pdf || !page) throw new Error('PDF 페이지를 찾을 수 없습니다.');
+    return { assetId: pdf.assetId, page: page.page, memo: page.note ?? '' };
+  }
+  setReviewQuestion(noteId: string, value: string | null): Promise<StudyNote> {
+    return this.enqueue(() => this.transaction(() => {
+      const note = withReviewQuestion(this.getStudyNote(noteId), value);
+      // Leave the original question, feedback, order, and review deadline unchanged.
+      this.database().prepare('UPDATE study_notes SET value=?,search_text=? WHERE id=?')
+        .run(JSON.stringify(note), this.noteSearchText(note), note.id);
+      return note;
+    }));
+  }
+  scheduleNoteReview(noteId: string, rating: Rating | null): Promise<void> {
+    return this.enqueue(() => {
+      this.transaction(() => {
+        this.getStudyNote(noteId);
+        if (rating === null) {
+          this.database().prepare('DELETE FROM note_reviews WHERE note_id=?').run(noteId);
+        } else {
+          this.database().prepare(`INSERT INTO note_reviews(note_id,review_at) VALUES (?,?)
+            ON CONFLICT(note_id) DO UPDATE SET review_at=excluded.review_at`).run(noteId, nextReviewAt(rating));
+        }
+      });
+    });
+  }
   history(documentId: string, unitId: string): RecallRecord[] { return this.database().prepare('SELECT value FROM recall_attempts WHERE document_id=? AND unit_id=? ORDER BY id').all(documentId, unitId).map(r => JSON.parse(unpack(r.value))); }
   storageInfo(): StorageInfo { const counts = this.database().prepare('SELECT COUNT(*) total,SUM(archived_at IS NOT NULL) archived FROM documents').get()!; return { autoArchive: this.setting('autoArchive', false), activeCount: Number(counts.total) - Number(counts.archived ?? 0), archivedCount: Number(counts.archived ?? 0), migration: this.setting('migration', null) }; }
   search(query: string, scope?: LibraryScope): SearchHit[] {
@@ -439,13 +539,20 @@ export class LibraryStore {
       }
     });
   }
-  private writeStudyNote(document: StudyDocument, note: StudyNote) {
-    const existing = this.database().prepare('SELECT value FROM study_notes WHERE id=?').get(note.id);
-    if (existing) note.createdAt = validateStudyNote(parse(existing.value), document, note.source.sourceHash).createdAt;
-    const searchText = [note.title, note.summary, note.sourceExcerpt, note.question, note.userAnswer, ...note.unresolved,
+  private noteSearchText(note: StudyNote) {
+    return [note.title, note.summary, note.sourceExcerpt, note.question, note.reviewQuestion ?? '', note.userAnswer, ...note.unresolved,
       ...(note.answerFeedback ? [note.answerFeedback.result.assessment, ...note.answerFeedback.result.missingPoints, note.answerFeedback.result.nextStep] : []),
       ...(note.relearning ?? []).flatMap(attempt => [attempt.question, attempt.answer]),
       ...note.terms.flatMap(term => [term.term, term.explanation, term.quote ?? '', term.sourceTitle ?? ''])].join('\n').normalize('NFKC').toLowerCase();
+  }
+  private writeStudyNote(document: StudyDocument, note: StudyNote) {
+    const existing = this.database().prepare('SELECT value FROM study_notes WHERE id=?').get(note.id);
+    if (existing) {
+      const previous = validateStudyNote(parse(existing.value), document, note.source.sourceHash);
+      note.createdAt = previous.createdAt;
+      if (previous.reviewQuestion) note.reviewQuestion = previous.reviewQuestion;
+    }
+    const searchText = this.noteSearchText(note);
     this.database().prepare(`INSERT INTO study_notes(id,document_id,source_hash,value,search_text,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET value=excluded.value,search_text=excluded.search_text,updated_at=excluded.updated_at`)
       .run(note.id, document.id, note.source.sourceHash, JSON.stringify(note), searchText, note.createdAt, note.updatedAt);
@@ -483,7 +590,9 @@ export class LibraryStore {
     return this.enqueue(async () => {
       const row = this.database().prepare('SELECT archived_at,last_used_at FROM documents WHERE id=?').get(id);
       if (!row) throw new Error('자료를 찾을 수 없습니다.'); if (row.archived_at !== null) return false;
-      if (automaticBefore && (!this.setting('autoArchive', false) || this.state.activeDocumentId === id || Date.parse(String(row.last_used_at)) >= Date.parse(automaticBefore) || this.database().prepare('SELECT 1 FROM recalls WHERE document_id=? AND review_at IS NOT NULL LIMIT 1').get(id) || this.database().prepare("SELECT 1 FROM study_sessions WHERE document_id=? AND json_extract(value,'$.step')<>'done'").get(id))) return false;
+      if (automaticBefore && (!this.setting('autoArchive', false) || this.state.activeDocumentId === id || Date.parse(String(row.last_used_at)) >= Date.parse(automaticBefore) || this.database().prepare('SELECT 1 FROM recalls WHERE document_id=? AND review_at IS NOT NULL LIMIT 1').get(id) ||
+        this.database().prepare('SELECT 1 FROM note_reviews r JOIN study_notes n ON n.id=r.note_id WHERE n.document_id=? LIMIT 1').get(id) ||
+        this.database().prepare("SELECT 1 FROM study_sessions WHERE document_id=? AND json_extract(value,'$.step')<>'done'").get(id))) return false;
       const doc = this.readDocument(id);
       const json = JSON.stringify(doc); const compressed = await compress(json);
       if (unpack(compressed) !== json) throw new Error('압축 검증에 실패했습니다. 원문은 유지했습니다.');
@@ -499,7 +608,9 @@ export class LibraryStore {
   async maintain(now = new Date().toISOString()): Promise<number> {
     if (!this.loaded || !this.setting('autoArchive', false)) return 0;
     const threshold = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
-    const candidates = this.database().prepare(`SELECT id FROM documents d WHERE archived_at IS NULL AND id<>? AND julianday(last_used_at)<julianday(?) AND NOT EXISTS(SELECT 1 FROM recalls r WHERE r.document_id=d.id AND r.review_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM study_sessions s WHERE s.document_id=d.id AND json_extract(s.value,'$.step')<>'done') ORDER BY last_used_at LIMIT 3`).all(this.state.activeDocumentId ?? '', threshold);
+    const candidates = this.database().prepare(`SELECT id FROM documents d WHERE archived_at IS NULL AND id<>? AND julianday(last_used_at)<julianday(?) AND NOT EXISTS(SELECT 1 FROM recalls r WHERE r.document_id=d.id AND r.review_at IS NOT NULL)
+      AND NOT EXISTS(SELECT 1 FROM note_reviews r JOIN study_notes n ON n.id=r.note_id WHERE n.document_id=d.id)
+      AND NOT EXISTS(SELECT 1 FROM study_sessions s WHERE s.document_id=d.id AND json_extract(s.value,'$.step')<>'done') ORDER BY last_used_at LIMIT 3`).all(this.state.activeDocumentId ?? '', threshold);
     let count = 0; for (const row of candidates) if (await this.archive(String(row.id), threshold)) count++; return count;
   }
   compact(): Promise<void> { return this.enqueue(() => { verifyDatabase(this.database()); this.database().exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(512); PRAGMA optimize;'); }); }

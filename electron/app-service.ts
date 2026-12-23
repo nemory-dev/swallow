@@ -2,12 +2,13 @@ import { sameAIIdentity } from '../src/shared/ai-identity.js';
 import { validateResponseLanguage } from '../src/shared/ai-identity.js';
 import { validateTranslationScope } from '../src/learning/translation.js';
 import { readingPassages } from '../src/learning/reading.js';
-import { unitPage } from '../src/learning/pdf.js';
+import { reviewPrompt } from '../src/learning/review.js';
+import { pdfResumePosition, unitPage } from '../src/learning/pdf.js';
 import { SourceTranslator, TRANSLATION_REVISION } from './translation.js';
 import type { AIResultIdentity, ResponseLanguage, TranslationScope, SourceTranslation, CoachProvider } from '../src/shared/types.js';
 import { errorText, PublicError, localizeText } from '../src/shared/public-errors.js';
 import { type LanguagePreferences, resolveLanguagePreferences, validateLanguagePreferences } from '../src/shared/i18n.js';
-import type { LibraryScope } from '../src/shared/types.js';
+import type { LibraryScope, Rating } from '../src/shared/types.js';
 import type { AIModel, ProviderId, OllamaEndpoint } from '../src/shared/types.js';
 import type { OllamaProvider } from './ollama.js';
 import type { ChatGPTProvider } from './chatgpt.js';
@@ -94,12 +95,14 @@ export class AppService {
     this.contextTransitions++;
     try { return await operation(); } finally { this.contextTransitions--; }
   }
-  async addDocument(input: AddDocumentInput) { return this.withContextTransition(() => this.addDocumentInContext(input)); }
-  private async addDocumentInContext(input: AddDocumentInput) {
-    const doc = createDocument(input);
-    this.cancelRequest();
-    this.state.library = await this.store.addDocument(doc, input.folderId);
-    this.refreshMetadata(); this.state.notice = null; this.publish();
+  async addDocument(input: AddDocumentInput, resume?: { page: number; passage: string }) {
+    return this.withContextTransition(async () => {
+      const doc = createDocument(input);
+      if (resume && doc.pdf) doc.position = pdfResumePosition(doc, resume.page, resume.passage);
+      this.cancelRequest();
+      this.state.library = await this.store.addDocument(doc, input.folderId);
+      this.refreshMetadata(); this.state.notice = null; this.publish();
+    });
   }
   async translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number): Promise<void> {
     try {
@@ -194,6 +197,30 @@ export class AppService {
   async deleteFolder(id: string) { await this.store.deleteFolder(id); this.refreshMetadata(); this.publish(); }
   async moveDocument(id: string, folderId: string | null) { await this.store.moveDocument(id, folderId); this.refreshMetadata(); this.publish(); }
   searchLibrary(query: string, scope?: LibraryScope) { if (this.startupError) throw this.startupError; return this.store.search(query, scope); }
+  getStudyNote(noteId: string) {
+    requireText(noteId, '노트 ID', 512);
+    return this.store.getStudyNote(noteId);
+  }
+  async setReviewQuestion(noteId: string, value: string | null) {
+    requireText(noteId, '노트 ID', 512);
+    const note = await this.store.setReviewQuestion(noteId, value);
+    const review = this.state.dueReviews?.find(item => item.noteId === noteId);
+    if (review) {
+      review.prompt = reviewPrompt(note);
+      this.publish();
+    }
+    return note;
+  }
+  reviewPage(noteId: string) {
+    requireText(noteId, '노트 ID', 512);
+    return this.store.reviewPage(noteId);
+  }
+  async scheduleNoteReview(noteId: string, rating: Rating | null) {
+    requireText(noteId, '노트 ID', 512);
+    await this.store.scheduleNoteReview(noteId, rating);
+    this.refreshMetadata();
+    this.publish();
+  }
   getStudyWorkspace(documentId: string) {
     requireText(documentId, '자료 ID', 200);
     if (this.startupError) throw this.startupError;
@@ -215,20 +242,31 @@ export class AppService {
       if (!session) throw new Error('먼저 공부 시작을 눌러 주세요.');
       return applySessionAction(doc, session, action, undefined, this.responseLanguage());
     });
-    return this.getStudyWorkspace(action.documentId);
+    const workspace = this.getStudyWorkspace(action.documentId);
+    const summary = this.state.documents?.find(item => item.id === action.documentId);
+    if (summary && workspace.session) {
+      const position = getDocument(this.state.library, action.documentId).units.findIndex(unit => unit.id === workspace.session!.unitId);
+      if (summary.studyPosition !== position) { summary.studyPosition = position; this.publish(); }
+    }
+    return workspace;
   }
   async saveStudyNote(documentId: string) { return this.withContextTransition(() => this.saveStudyNoteInContext(documentId)); }
   async completeStudy(documentId: string, answer: string) {
     return this.withContextTransition(async () => {
       getDocument(this.state.library, documentId);
       if (!this.translatingDocument(documentId)) this.cancelRequest();
-      return this.store.completeStudy(documentId, answer, this.responseLanguage());
+      const workspace = await this.store.completeStudy(documentId, answer, this.responseLanguage());
+      this.refreshMetadata();
+      this.publish();
+      return workspace;
     });
   }
   private async saveStudyNoteInContext(documentId: string) {
     getDocument(this.state.library, documentId);
     this.cancelRequest();
     await this.store.saveStudyNote(documentId);
+    this.refreshMetadata();
+    this.publish();
     return this.getStudyWorkspace(documentId);
   }
   async explainStudy(documentId: string, style: ExplanationStyle) {

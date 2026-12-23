@@ -100,7 +100,7 @@ describe('학습 폴더', () => {
     await store.update(state => ({ ...applyStudyAction(state, { type: 'save-recall', documentId: 'pdf', unitId: 'unit-0', answer: '기존 답변' }), selectedModel: 'existing-model' }));
     await store.updateStudySession('pdf', (_, document, ref) => ({ ...createStudySession(document, ref.sourceHash), step: 'note', unknown: true }));
     await store.saveStudyNote('pdf'); const before = store.exportLibrary(), workspace = store.studyWorkspace('pdf'); store.close();
-    const db = new DatabaseSync(join(root, 'library.sqlite')); db.exec('DROP TABLE document_folders; DROP TABLE learning_folders; PRAGMA user_version=2;'); db.close();
+    const db = new DatabaseSync(join(root, 'library.sqlite')); db.exec('DROP TABLE note_reviews; DROP TABLE document_folders; DROP TABLE learning_folders; PRAGMA user_version=2;'); db.close();
     const next = await reopen(root); expect(next.exportLibrary()).toEqual(before); expect(next.studyWorkspace('pdf')).toEqual(workspace);
     expect(next.catalog()[0]?.folderId).toBeNull(); expect(next.folders()).toEqual([]);
     const backup = join(root, 'library.pre-folders-v2.sqlite'); const inspect = new DatabaseSync(backup, { readOnly: true });
@@ -121,13 +121,13 @@ describe('학습 폴더', () => {
   });
   it('v2 스키마 이전 실패는 두 새 테이블과 버전 변경을 롤백한다', () => {
     const db = new DatabaseSync(':memory:'); initializeSchema(db);
-    db.exec('DROP TABLE document_folders; DROP TABLE learning_folders; PRAGMA user_version=2; CREATE TABLE document_folders (sentinel TEXT);');
+    db.exec('DROP TABLE note_reviews; DROP TABLE document_folders; DROP TABLE learning_folders; PRAGMA user_version=2; CREATE TABLE document_folders (sentinel TEXT);');
     expect(() => initializeSchema(db)).toThrow(); expect(db.prepare('PRAGMA user_version').get()!.user_version).toBe(2);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='learning_folders'").get()).toBeUndefined(); db.close();
   });
   it('v1에서 폴더 이전 실패 시 세션·노트 테이블도 만들지 않고 v1을 유지한다', () => {
     const db = new DatabaseSync(':memory:'); initializeSchema(db);
-    db.exec('DROP TABLE document_folders; DROP TABLE learning_folders; DROP TABLE study_sessions; DROP TABLE study_notes; PRAGMA user_version=1; CREATE TABLE document_folders (sentinel TEXT);');
+    db.exec('DROP TABLE note_reviews; DROP TABLE document_folders; DROP TABLE learning_folders; DROP TABLE study_sessions; DROP TABLE study_notes; PRAGMA user_version=1; CREATE TABLE document_folders (sentinel TEXT);');
     expect(() => initializeSchema(db)).toThrow(); expect(db.prepare('PRAGMA user_version').get()!.user_version).toBe(1);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='study_sessions'").get()).toBeUndefined();
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='study_notes'").get()).toBeUndefined(); db.close();

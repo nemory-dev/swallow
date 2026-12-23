@@ -18,6 +18,18 @@ let app, page;
 const state = () => page.evaluate(() => window.swallow.getState());
 const workspace = id => page.evaluate(id => window.swallow.getStudyWorkspace(id), id);
 const reader = () => page.locator('.pdf-reader:visible');
+async function checkPageLayout(container) {
+  const layout = await page.locator(container).evaluate(root => {
+    const img = root.querySelector('.pdf-page-preview img');
+    const text = root.querySelector('.study-original');
+    return {
+      originalFirst: !!(img.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING),
+      fullWidth: Math.abs(img.clientWidth - img.parentElement.clientWidth) <= 1,
+      extractedTextCollapsed: !text.open,
+    };
+  });
+  assert.deepEqual(layout, { originalFirst: true, fullWidth: true, extractedTextCollapsed: true });
+}
 async function visiblePage(number) {
   const image = reader().locator('.pdf-page-preview img');
   await image.waitFor({ timeout: 30000 });
@@ -32,7 +44,7 @@ async function snapshot(name) {
   await page.screenshot({ path: join(output, name + '.png') });
 }
 async function nextPassage() {
-  await page.getByRole('button', { name: '다음 구간 →', exact: true }).first().click();
+  await page.getByRole('button', { name: /^다음 (부분 읽기|구간) →$/ }).first().click();
 }
 async function launch() {
   const env = { ...process.env, SWALLOW_DATA_DIR: data }; delete env.SWALLOW_DEV_URL;
@@ -49,8 +61,7 @@ async function importPdf(name, start = true) {
   await chooser.getByRole('button', { name: '파일 선택', exact: true }).click();
   await chooser.waitFor({ state: 'hidden', timeout: 60000 });
   if (start) {
-    await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-    await page.locator('.study-original').waitFor();
+    await page.locator('.study-original:visible').waitFor();
   }
 }
 try {
@@ -69,6 +80,15 @@ try {
   }
   assert.equal(visible, true, 'The current passage must show its original diagram without opening a hidden PDF disclosure');
   await visiblePage(1);
+  await checkPageLayout('.study-turn');
+  await page.locator('.study-original:visible > summary').click();
+  await page.locator('.study-source:visible').waitFor();
+  const typography = await page.locator('.study-source').first().evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.fontSize, style.lineHeight];
+  });
+  assert.deepEqual(typography, ['15px', '24.75px']);
+  assert.equal((await page.locator('.study-location').innerText()).match(/PDF 1쪽/g)?.length, 1);
   await snapshot('study-figures');
   const imported = (await state()).library.documents[0];
   const pdfPath = join(data, 'pdf', imported.pdf.assetId + '.pdf');
@@ -97,17 +117,36 @@ try {
     await window.swallow.study({ type: 'save-recall', documentId: id, unitId: 'unit-0', answer: '기존 회상 답안' });
     return folder;
   }, imported.id);
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.locator('.study-answer').waitFor();
   assert.equal(await page.locator('.pdf-reader:visible').count(), 0, 'Recall initially hides the source diagram');
   await page.getByText('막히면 원문 다시 보기', { exact: true }).click();
   await visiblePage(1);
+  await checkPageLayout('.study-turn');
   await snapshot('recall-source');
   await page.locator('.study-answer').fill('저수지 A에서 탱크 B로 흐릅니다.');
-  await page.getByRole('button', { name: '기록 저장하고 다음 구간 →', exact: true }).click();
+  await page.getByRole('button', { name: '요점노트에 저장하고 다음으로', exact: true }).click();
   await visiblePage(2);
-  assert.match(await page.locator('.study-original').innerText(), /If the pump stops/);
+  await page.locator('.study-original:visible > summary').click();
+  assert.match(await page.locator('.study-original:visible').innerText(), /If the pump stops/);
   assert.equal((await workspace(imported.id)).notes[0].page, 1);
+  const unscheduled = await workspace(imported.id);
+  await page.locator('.study-receipt').getByRole('button', { name: '요점노트 열기' }).click();
+  await page.locator('.study-note-dialog .practice-button').click();
+  const practice = page.locator('.practice');
+  await practice.getByRole('button', { name: '지난 답변과 원문 보기' }).waitFor();
+  const prompt = await practice.locator('h3').innerText();
+  assert.match(prompt, /1구간 1번째 부분.*PDF 1쪽/);
+  assert.doesNotMatch(await practice.innerText(), /저수지 A|A → B 도식 보존/);
+  assert.equal(await practice.locator('.review-figure, img').count(), 0);
+  await practice.getByRole('button', { name: '지난 답변과 원문 보기' }).click();
+  await practice.locator('.review-figure summary').click();
+  await practice.getByText('A → B 도식 보존', { exact: true }).waitFor();
+  await practice.getByRole('button', { name: '노트로 돌아가기' }).click();
+  await page.keyboard.press('Escape');
+  await visiblePage(2);
+  assert.deepEqual(await workspace(imported.id), unscheduled);
+  assert.equal((await state()).dueReviews.some(item => item.noteId === unscheduled.notes[0].id), false);
   await page.getByRole('button', { name: '← 이전 구간', exact: true }).first().click();
   await visiblePage(1);
   // Existing saved document: add only a synthetic saved draft while closed.
@@ -124,15 +163,16 @@ try {
   const savedDocument = (await state()).library.documents.find(doc => doc.id === imported.id);
   const savedWorkspace = await workspace(imported.id);
   assert.equal((await state()).documents.find(doc => doc.id === imported.id).folderId, folder.id);
-  await page.getByRole('button', { name: '이어하기', exact: true }).click();
+  await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
   await visiblePage(1);
   await page.getByRole('button', { name: '번역', exact: true }).first().click();
   await visiblePage(1);
+  await checkPageLayout('.translation-source-view');
   assert.equal(await page.locator('.pdf-reader').count(), 1, 'Hidden study mode must not mount a duplicate reader');
   await page.locator('.translation-saved > summary').click();
   assert.match(await page.locator('.translation-current').innerText(), /저수지 A에서 탱크 B/);
   await snapshot('translation');
-  await page.getByRole('button', { name: '학습', exact: true }).click();
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
   await visiblePage(1);
   assert.deepEqual((await state()).library.documents.find(doc => doc.id === imported.id), savedDocument);
   assert.deepEqual(await workspace(imported.id), savedWorkspace);
@@ -142,10 +182,11 @@ try {
   await rename(pdfPath, pdfPath + '.held');
   try {
     await launch();
-    await page.getByRole('button', { name: '이어하기', exact: true }).click();
+    await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
     await reader().getByRole('alert').waitFor();
     assert.match(await reader().getByRole('alert').innerText(), /PDF 페이지를 열지 못했습니다/);
-    assert.match(await page.locator('.study-original').innerText(), /Water moves/);
+    await page.locator('.study-source:visible').waitFor();
+    assert.match(await page.locator('.study-original:visible').innerText(), /Water moves/);
     await page.screenshot({ path: join(output, 'missing-original.png') });
   } finally { await rename(pdfPath + '.held', pdfPath); }
   await reader().getByRole('button', { name: '페이지 다시 열기', exact: true }).click();
@@ -153,7 +194,7 @@ try {
   assert.deepEqual((await state()).library.documents.find(doc => doc.id === imported.id), savedDocument);
   assert.deepEqual(await workspace(imported.id), savedWorkspace);
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'en', responseLanguage: 'ko' }));
-  await page.getByText('Figures for this passage · PDF page 1', { exact: true }).waitFor();
+  await page.getByText('Original tables, figures and text · PDF page 1', { exact: true }).waitFor();
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'ko', responseLanguage: 'ko' }));
   await page.setViewportSize({ width: 780, height: 850 });
   await visiblePage(1); await snapshot('narrow');
@@ -175,7 +216,7 @@ try {
   await visiblePage(2);
   await page.getByRole('button', { name: '번역', exact: true }).first().click();
   await visiblePage(1); await nextPassage(); await visiblePage(1);
-  await page.getByRole('button', { name: '학습', exact: true }).click();
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
   await visiblePage(1);
   await importPdf('scan.pdf'); await visiblePage(1); await snapshot('scan');
   const scanState = await state();
@@ -185,14 +226,40 @@ try {
   await visiblePage(1);
   assert.match(await reader().innerText(), /텍스트를 찾지 못했습니다/);
   assert.equal(await page.getByRole('button', { name: '현재 읽기 구간 초안 만들기', exact: true }).isDisabled(), true);
-  await page.getByRole('button', { name: '학습', exact: true }).click();
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
+  await page.locator('.study-original').waitFor();
   await visiblePage(1); await snapshot('blank');
   // AppState.library contains the active document; reopen before comparing its content.
   await page.evaluate(id => window.swallow.study({ type: 'select-document', documentId: id }), imported.id);
   const finalState = await state();
   assert.deepEqual(finalState.library.documents.find(doc => doc.id === imported.id), savedDocument);
   assert.equal(finalState.documents.find(doc => doc.id === imported.id).folderId, folder.id);
+  assert.deepEqual(await workspace(imported.id), savedWorkspace);
+  assert.deepEqual(await readFile(pdfPath), pdfBytes);
+  // Review a PDF note while another document is active, without switching the reader.
+  await page.evaluate(async ({ id, noteId }) => {
+    await window.swallow.scheduleNoteReview(noteId, 'again');
+    await window.swallow.study({ type: 'select-document', documentId: id });
+  }, { id: longId, noteId: savedWorkspace.notes[0].id });
+  await page.clock.setFixedTime(new Date(Date.now() + 2 * 86400000));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.getByRole('button', { name: '전체 자료', exact: true }).click();
+  await page.locator('.review-button:enabled').click();
+  const review = page.locator('.study-review');
+  await review.getByRole('button', { name: '지난 답변과 원문 보기' }).waitFor();
+  assert.equal(await review.locator('h3').innerText(), prompt);
+  assert.doesNotMatch(await review.innerText(), /저수지 A|A → B 도식 보존/);
+  assert.equal(await review.locator('img').count(), 0);
+  await review.getByRole('button', { name: '지난 답변과 원문 보기' }).click();
+  await review.locator('.review-figure summary').click();
+  await review.getByText('A → B 도식 보존', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.review-image img')?.naturalWidth > 0);
+  await review.locator('input[type=range]').press('ArrowRight');
+  assert.equal(await review.locator('input[type=range]').inputValue(), '125');
+  await review.locator('.review-image').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, 'review-figure.png') });
+  await page.keyboard.press('Escape');
+  assert.equal((await state()).library.activeDocumentId, longId);
   assert.deepEqual(await workspace(imported.id), savedWorkspace);
   assert.deepEqual(await readFile(pdfPath), pdfBytes);
   assert.deepEqual(errors, []);

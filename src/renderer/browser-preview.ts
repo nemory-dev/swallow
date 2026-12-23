@@ -1,8 +1,9 @@
-import { applyStudyAction, createDocument, emptyLibrary, validateLibrary } from '../learning/document.js';
+import { applyStudyAction, createDocument, emptyLibrary, nextReviewAt, validateLibrary } from '../learning/document.js';
 import { BrowserSpeech } from './browser-speech.js';
+import { reviewLocator } from '../learning/review.js';
 import { getDocument, getUnit } from '../learning/document.js';
 import type { ImportedDocument, AppState, LibraryState, SwallowBridge, StudySession, StudyNote, StudyWorkspace } from '../shared/types.js';
-import { applySessionAction, createStudySession, createStudyNote, prepareStudyCompletion, studyPassage, validateStudySession, validateStudyNote } from '../learning/session.js';
+import { applySessionAction, createStudySession, createStudyNote, prepareStudyCompletion, withReviewQuestion, studyPassage, validateStudySession, validateStudyNote } from '../learning/session.js';
 import { termSearchUrl } from '../../electron/study-input.js';
 import type { LearningFolder, LibraryScope } from '../shared/types.js';
 import { folderNameKey, inScope, normalizeFolderName, validateFolderId, validateScope } from '../learning/folders.js';
@@ -75,7 +76,35 @@ export function createBrowserPreview(): SwallowBridge {
 
   function attachCatalog(state: AppState, data: FolderData) {
     state.folders = structuredClone(data.folders);
-    state.documents = state.library.documents.map(doc => ({ id: doc.id, title: doc.title, unitCount: doc.units.length, readCount: doc.readUnitIds.length, recallCount: Object.values(doc.recalls).filter(record => record.answer.trim()).length, archived: false, lastUsedAt: doc.createdAt, folderId: folderOf(data, doc.id) }));
+    const counts = new Map<string, number>(), revisit = new Map<string, number>();
+    let study: ReturnType<typeof studyData>;
+    try { study = studyData(); }
+    catch (error) {
+      // Keep the library readable. Writes still require the original study data to parse.
+      state.notice = (error as Error).message;
+      study = { sessions: {}, notes: {} };
+    }
+    const locators = new Map(state.library.documents.map(doc => [doc.id, reviewLocator(doc)]));
+    const reviews: import('../shared/types.js').DueReview[] = state.library.documents.flatMap(doc => doc.units.flatMap(unit => {
+      const reviewAt = doc.recalls[unit.id]?.reviewAt;
+      return reviewAt ? [{ ...locators.get(doc.id)!(unit), reviewAt }] : [];
+    }));
+    for (const note of Object.values(study.notes)) {
+      const id = note?.source?.documentId;
+      if (id && note.unknown) revisit.set(id, (revisit.get(id) ?? 0) + 1);
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    for (const [noteId, reviewAt] of Object.entries(study.reviews ?? {})) {
+      const note = study.notes[noteId];
+      if (!note?.source || note.id !== noteId) continue;
+      const location = locators.get(note.source.documentId)?.(note);
+      if (!location || location.position < 0) continue;
+      reviews.push({ ...location, reviewAt });
+    }
+    state.dueReviews = reviews.sort((a, b) => Date.parse(a.reviewAt) - Date.parse(b.reviewAt));
+    state.documents = state.library.documents.map(doc => ({ id: doc.id, title: doc.title, unitCount: doc.units.length, noteCount: counts.get(doc.id) ?? 0,
+      revisitCount: revisit.get(doc.id) ?? 0, studyPosition: doc.units.find(unit => unit.id === study.sessions[doc.id]?.unitId)
+        ? doc.units.findIndex(unit => unit.id === study.sessions[doc.id]?.unitId) : undefined, readCount: doc.readUnitIds.length, recallCount: Object.values(doc.recalls).filter(record => record.answer.trim()).length, archived: false, lastUsedAt: doc.createdAt, folderId: folderOf(data, doc.id) }));
   }
   function persist(library: LibraryState, data: FolderData = folderData): void {
     const previous = load();
@@ -105,18 +134,25 @@ export function createBrowserPreview(): SwallowBridge {
   const desktopOnly = async (): Promise<void> => {
     throw new Error('AI 계정 연결과 AI 학습은 데스크톱 앱에서 사용할 수 있습니다. 브라우저에서는 문서 읽기와 회상 답안 저장을 이용하세요.');
   };
-  function studyData(): { sessions: Record<string, StudySession>; notes: Record<string, StudyNote> } {
+  function studyData(): { sessions: Record<string, StudySession>; notes: Record<string, StudyNote>; reviews?: Record<string, string> } {
     try {
       const raw = localStorage.getItem(STUDY_KEY);
       if (!raw) return { sessions: {}, notes: {} };
       const data = JSON.parse(raw);
       if (!data || typeof data !== 'object' || !data.sessions || !data.notes || typeof data.sessions !== 'object' || typeof data.notes !== 'object' || Array.isArray(data.sessions) || Array.isArray(data.notes)) throw new Error();
+      if (data.reviews !== undefined && (!data.reviews || typeof data.reviews !== 'object' || Array.isArray(data.reviews) ||
+          Object.values(data.reviews).some(date => typeof date !== 'string' || !Number.isFinite(Date.parse(date))))) throw new Error();
       return data;
     } catch { throw new Error('학습 세션과 노트를 읽지 못했습니다. 기존 데이터는 보존했습니다.'); }
   }
   function persistStudy(data: ReturnType<typeof studyData>) {
     try { localStorage.setItem(STUDY_KEY, JSON.stringify(data)); }
     catch { throw new Error('세션과 요점노트를 저장하지 못했습니다. 입력을 보존한 뒤 저장 공간을 확인하세요.'); }
+  }
+  function publishNotes() {
+    const state = load();
+    attachCatalog(state, folderData);
+    for (const listener of listeners) listener(structuredClone(state));
   }
   async function hashDocument(source: string) {
     const bytes = new TextEncoder().encode(source);
@@ -164,6 +200,33 @@ export function createBrowserPreview(): SwallowBridge {
       persist(load().library, { ...folderData, documentFolders });
     },
     getStudyWorkspace: workspace,
+    async getStudyNote(noteId) {
+      const note = studyData().notes[noteId];
+      if (!note || note.id !== noteId) throw new Error('자료를 찾을 수 없습니다.');
+      const doc = getDocument(load().library, note.source.documentId);
+      return validateStudyNote(note, doc, await hashDocument(doc.source));
+    },
+    async setReviewQuestion(noteId, value) {
+      const note = await bridge.getStudyNote(noteId);
+      const data = studyData();
+      const current = data.notes[noteId];
+      if (current?.updatedAt !== note.updatedAt || current?.source.sourceHash !== note.source.sourceHash) throw new Error('자료를 찾을 수 없습니다.');
+      data.notes[noteId] = withReviewQuestion(current, value);
+      persistStudy(data);
+      publishNotes();
+      return data.notes[noteId]!;
+    },
+    async reviewFigure() { throw new Error('PDF 페이지를 찾을 수 없습니다.'); },
+    async scheduleNoteReview(noteId, rating) {
+      const note = await bridge.getStudyNote(noteId);
+      const data = studyData();
+      if (data.notes[noteId]?.updatedAt !== note.updatedAt) throw new Error('자료를 찾을 수 없습니다.');
+      data.reviews ??= {};
+      if (rating === null) delete data.reviews[noteId];
+      else data.reviews[noteId] = nextReviewAt(rating);
+      persistStudy(data);
+      publishNotes();
+    },
     async studySession(action) {
       const doc = getDocument(load().library, action.documentId);
       const hash = await hashDocument(doc.source);
@@ -171,17 +234,21 @@ export function createBrowserPreview(): SwallowBridge {
       const current = data.sessions[doc.id] ? validateStudySession(data.sessions[doc.id], doc, hash) : null;
       if (action.type !== 'start' && !current) throw new Error('먼저 공부 시작을 눌러 주세요.');
       data.sessions[doc.id] = action.type === 'start' ? current ?? createStudySession(doc, hash, undefined, load().language?.preferences.responseLanguage ?? 'ko') : applySessionAction(doc, current!, action, undefined, load().language?.preferences.responseLanguage ?? 'ko');
-      speech.control('stop'); persistStudy(data);
+      speech.control('stop'); persistStudy(data); publishNotes();
       return workspace(doc.id);
     },
     async saveStudyNote(documentId) {
       const doc = getDocument(load().library, documentId), current = (await workspace(documentId)).session;
       if (!current) throw new Error('먼저 공부 시작을 눌러 주세요.');
       const note = createStudyNote(doc, current), data = studyData();
-      if (data.notes[note.id]) note.createdAt = data.notes[note.id]!.createdAt;
+      const previous = data.notes[note.id];
+      if (previous) {
+        note.createdAt = previous.createdAt;
+        if (previous.reviewQuestion) note.reviewQuestion = previous.reviewQuestion;
+      }
       data.notes[note.id] = note;
       data.sessions[doc.id] = { ...current, step: 'done', updatedAt: note.updatedAt };
-      persistStudy(data); speech.control('stop'); return workspace(doc.id);
+      persistStudy(data); publishNotes(); speech.control('stop'); return workspace(doc.id);
     },
     async completeStudy(documentId, answer) {
       const doc = getDocument(load().library, documentId), hash = await hashDocument(doc.source), data = studyData();
@@ -189,9 +256,12 @@ export function createBrowserPreview(): SwallowBridge {
       if (!current) throw new Error('먼저 공부 시작을 눌러 주세요.');
       const completed = prepareStudyCompletion(doc, validateStudySession(current, doc, hash), answer, undefined, load().language?.preferences.responseLanguage ?? 'ko');
       const existing = data.notes[completed.note.id];
-      if (existing) completed.note.createdAt = validateStudyNote(existing, doc, hash).createdAt;
+      if (existing) {
+        completed.note.createdAt = validateStudyNote(existing, doc, hash).createdAt;
+        if (existing.reviewQuestion) completed.note.reviewQuestion = existing.reviewQuestion;
+      }
       data.notes[completed.note.id] = completed.note; data.sessions[doc.id] = completed.session;
-      persistStudy(data); speech.control('stop'); return workspace(doc.id);
+      persistStudy(data); publishNotes(); speech.control('stop'); return workspace(doc.id);
     },
     async searchStudyNotes(query, value) {
       const scope = checkedScope(value);
@@ -202,7 +272,7 @@ export function createBrowserPreview(): SwallowBridge {
         const doc = documents.find(doc => doc.id === note?.source?.documentId);
         if (!doc || !inScope(folderOf(folderData, doc.id), scope)) continue;
         const checked = validateStudyNote(note, doc, await hashDocument(doc.source));
-        if ([checked.title, checked.summary, checked.userAnswer, ...(checked.relearning ?? []).flatMap(attempt => [attempt.question, attempt.answer]), ...(checked.answerFeedback ? [checked.answerFeedback.result.assessment, ...checked.answerFeedback.result.missingPoints, checked.answerFeedback.result.nextStep] : []), ...checked.terms.map(value => `${value.term} ${value.explanation}`)].join('\n').normalize('NFKC').toLocaleLowerCase().includes(query.trim().normalize('NFKC').toLocaleLowerCase())) results.push(checked);
+        if ([checked.title, checked.summary, checked.question, checked.reviewQuestion ?? '', checked.userAnswer, ...(checked.relearning ?? []).flatMap(attempt => [attempt.question, attempt.answer]), ...(checked.answerFeedback ? [checked.answerFeedback.result.assessment, ...checked.answerFeedback.result.missingPoints, checked.answerFeedback.result.nextStep] : []), ...checked.terms.map(value => `${value.term} ${value.explanation}`)].join('\n').normalize('NFKC').toLocaleLowerCase().includes(query.trim().normalize('NFKC').toLocaleLowerCase())) results.push(checked);
         if (results.length >= 20) break;
       }
       return results;
@@ -318,6 +388,9 @@ export function createBrowserPreview(): SwallowBridge {
         const data = studyData(), previous = localStorage.getItem(STUDY_KEY);
         delete data.sessions[action.documentId];
         data.notes = Object.fromEntries(Object.entries(data.notes).filter(([, note]) => note.source.documentId !== action.documentId));
+        if (data.reviews) {
+          for (const id of Object.keys(data.reviews)) if (!Object.hasOwn(data.notes, id)) delete data.reviews[id];
+        }
         persistStudy(data);
         try { persist(next); }
         catch (error) {

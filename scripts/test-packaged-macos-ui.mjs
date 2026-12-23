@@ -86,14 +86,14 @@ async function waitForPdfImage(page) {
 }
 
 await usingApp(async ({ page }) => {
-  await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.', exact: true }).waitFor();
-  await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  await page.getByRole('heading', { name: '한 문단부터 가볍게 읽어 보세요.', exact: true }).waitFor();
+  await page.getByRole('button', { name: '예제 읽어보기', exact: true }).click();
   if (await page.locator('.study-original').getAttribute('open') === null) await page.locator('.study-original > summary').click();
   assert.ok((await page.locator('.study-source').innerText()).trim());
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill(answer);
-  await page.getByRole('button', { name: '답변 저장하고 요점노트 보기', exact: true }).click();
+  await page.locator('.study-more > summary').click();
+  await page.getByRole('button', { name: '요점노트 미리보기', exact: true }).click();
   await page.getByRole('button', { name: '요점노트 저장', exact: true }).click();
   await page.getByRole('heading', { name: '한 부분을 공부하고 노트로 남겼어요.', exact: true }).waitFor();
   const state = await page.evaluate(() => window.swallow.getState());
@@ -113,8 +113,8 @@ await usingApp(async ({ app, page }) => {
     await page.getByRole('button', { name: /^파일 가져오기/ }).click();
     await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: name.replace('.pdf', ''), exact: true }).waitFor();
-    // The reading view stays open when importing the second PDF in this launch.
-    if (name === 'diagram.pdf') await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+    // Verify the diagram in free reading and the scan in the default reading view.
+    if (name === 'diagram.pdf') await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
     await waitForPdfImage(page);
     const state = await page.evaluate(() => window.swallow.getState());
     const doc = state.library.documents.find(item => item.id === state.library.activeDocumentId);
@@ -146,7 +146,7 @@ await usingApp(async ({ page }) => {
   assert.equal(doc.pdf.pages[0].note, '패키지에서 저장한 A → B');
   const workspace = await page.evaluate(id => window.swallow.getStudyWorkspace(id), sampleId);
   assert.equal(workspace.notes[0].userAnswer, answer);
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await waitForPdfImage(page);
   await page.screenshot({ path: join(screenshots, 'reopened.png'), fullPage: true });
 });

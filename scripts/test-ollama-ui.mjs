@@ -58,14 +58,16 @@ try {
   await page.getByRole('combobox', { name: '학습 모델', exact: true }).selectOption(slug);
   await page.getByRole('button', { name: '연결 패널 닫기', exact: true }).click();
   assert.equal(await page.locator('#model-select:visible').count(), 0);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  await page.locator('.study-original').waitFor();
+  await page.locator('.explanation-toggle').click();
   await page.getByRole('button', { name: '짧게 설명해줘', exact: true }).click();
   await page.getByText('시험 서버의 로컬 학습 설명입니다.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill('작은 부분부터 배웁니다.');
-  await page.getByRole('button', { name: '답변 저장하고 피드백 받기', exact: true }).click();
+  await page.getByRole('button', { name: 'AI 피드백 받기', exact: true }).click();
   await page.getByText('정오를 자동 판정하지 않습니다. 아래 원문 근거를 자신의 답변과 비교하세요.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: '답변 저장하고 요점노트 보기', exact: true }).click();
+  await page.locator('.study-more > summary').click();
+  await page.getByRole('button', { name: '요점노트 미리보기', exact: true }).click();
   await page.getByRole('button', { name: '요점노트 저장', exact: true }).click();
   await page.waitForFunction(() => window.swallow.getState().then(async state => (await window.swallow.getStudyWorkspace(state.library.activeDocumentId)).notes.length === 1));
   const chats = requests.filter(request => request.path === '/api/chat');
@@ -74,10 +76,11 @@ try {
   assert.equal(chats.filter(request => request.body.format.properties.verdict).length, 1);
   for (const { body } of requests.filter(request => request.path === '/api/chat')) { assert.equal(body.stream, false); assert.equal(body.format.additionalProperties, false); assert.equal(body.truncate, false); }
   await page.getByRole('button', { name: '한 부분 더', exact: true }).click();
+  await page.locator('.explanation-toggle').click();
   await page.getByRole('button', { name: '짧게 설명해줘', exact: true }).click();
   await page.getByText('시험 서버의 로컬 학습 설명입니다.', { exact: true }).waitFor();
   const beforeSkip = await page.evaluate(id => window.swallow.getStudyWorkspace(id), state.library.activeDocumentId);
-  await page.locator('.study-turn').getByRole('button', { name: '다음 구간 →', exact: true }).click();
+  await page.locator('.study-turn').getByRole('button', { name: '다음 부분 읽기 →', exact: true }).click();
   await page.locator('.study-explanation').waitFor({ state: 'hidden' });
   const afterSkip = await page.evaluate(id => window.swallow.getStudyWorkspace(id), state.library.activeDocumentId);
   assert.notDeepEqual([afterSkip.session.unitId, afterSkip.session.passageIndex], [beforeSkip.session.unitId, beforeSkip.session.passageIndex]);

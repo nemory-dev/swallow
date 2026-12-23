@@ -22,6 +22,10 @@ const bridge: SwallowBridge = {
     return () => ipcRenderer.removeListener('swallow:update-state', handler);
   },
   getStudyWorkspace: id => invoke('study-workspace', id),
+  getStudyNote: id => invoke('study-note', id),
+  setReviewQuestion: (id, question) => invoke('review-question', id, question),
+  reviewFigure: id => invoke('review-figure', id),
+  scheduleNoteReview: (id, rating) => invoke('study-review', id, rating),
   studySession: action => invoke('study-session', action),
   explainStudy: (id, style) => invoke('study-explain', id, style),
   feedbackStudy: id => invoke('study-feedback', id),
@@ -47,6 +51,7 @@ const bridge: SwallowBridge = {
   },
   addDocument: input => invoke('add-document', input), importDocument: folderId => invoke('import-document', folderId),
   cancelImport: () => invoke('cancel-import'),
+  studyPdfCopy: id => invoke('study-pdf-copy', id),
   renderPdfPage: (documentId, page) => invoke<string>('render-pdf-page', documentId, page),
   onImportState(listener) {
     const handler = (_event: Electron.IpcRendererEvent, state: PdfImportState) => listener(state);

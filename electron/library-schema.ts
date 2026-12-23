@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 export function initializeSchema(db: DatabaseSync) {
   let version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-  if (![0, 1, 2, 3].includes(version)) throw new Error('더 최신 버전의 저장소입니다. 앱을 업데이트하세요.');
+  if (![0, 1, 2, 3, 4].includes(version)) throw new Error('더 최신 버전의 저장소입니다. 앱을 업데이트하세요.');
   if (version === 0) {
     if (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().length) throw new Error('지원하지 않는 SQLite 저장소입니다. 기존 파일은 보존했습니다.');
     db.exec(`PRAGMA auto_vacuum=INCREMENTAL;
@@ -39,7 +39,7 @@ export function initializeSchema(db: DatabaseSync) {
       COMMIT;`);
   }
   if (version === 0) version = 1;
-  if (version === 1 || version === 2) {
+  if (version < 4) {
     try {
       db.exec('BEGIN IMMEDIATE;');
       if (version === 1) db.exec(`
@@ -50,14 +50,20 @@ export function initializeSchema(db: DatabaseSync) {
           created_at TEXT NOT NULL, updated_at TEXT NOT NULL
         );
         CREATE INDEX study_notes_document ON study_notes(document_id, updated_at DESC);`);
-      db.exec(`
+      if (version < 3) db.exec(`
         CREATE TABLE learning_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_at TEXT NOT NULL);
         CREATE TABLE document_folders (
           document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
           folder_id TEXT NOT NULL REFERENCES learning_folders(id) ON DELETE CASCADE
         );
-        CREATE INDEX document_folders_folder ON document_folders(folder_id);
-        PRAGMA user_version=3;
+        CREATE INDEX document_folders_folder ON document_folders(folder_id);`);
+      db.exec(`
+        CREATE TABLE note_reviews (
+          note_id TEXT PRIMARY KEY REFERENCES study_notes(id) ON DELETE CASCADE,
+          review_at TEXT NOT NULL
+        );
+        CREATE INDEX note_reviews_due ON note_reviews(review_at);
+        PRAGMA user_version=4;
         COMMIT;`);
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

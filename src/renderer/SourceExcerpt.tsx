@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import type { StudyDocument, WebBlock } from '../shared/types.js';
 import { useLanguage } from './LanguageContext.js';
 import { isRichTextBlock, RichSource } from './RichSource.js';
+import { PdfStudyTable } from './PdfStudyText.js';
+import { tableCells } from '../learning/pdf-study.js';
 import { useSourceQuestions } from './SourceQuestions.js';
 
 export function SourceExcerpt({ doc, start, text, className }: {
-  doc: Pick<StudyDocument, 'id' | 'source' | 'webBlocks'>; start: number; text: string; className: string;
+  doc: Pick<StudyDocument, 'id' | 'source' | 'webBlocks' | 'pdf'>; start: number; text: string; className: string;
 }) {
   const { t } = useLanguage();
   const questions = useSourceQuestions();
@@ -20,6 +22,15 @@ export function SourceExcerpt({ doc, start, text, className }: {
     {hasSelection && questions.available && <div className="source-selection-action"><button className="primary-button" onPointerDown={event => event.preventDefault()} onClick={questions.select}>{t('ux.askSelection')}</button></div>}
     {content}
   </div>{questions.selectRange && <div className="source-excerpt-actions"><button type="button" className="text-button" disabled={questions.selectingDisabled || !text.trim()} onClick={() => questions.selectRange?.(start, end)}>{t('ux.askPassage')}</button></div>}</>;
+  const segment = doc.pdf?.pages.find(p => start >= p.start && end <= p.end)?.segments?.find(s => s.end === end);
+  if (segment) {
+    const table = segment.table && tableCells(text);
+    if (table) return wrap(<PdfStudyTable key={doc.id + ':' + start} table={table} start={start} practice />);
+    const title = segment.section && text.startsWith(segment.section + '\n') ? segment.section : '';
+    return wrap(<div className="pdf-prose">{title && <strong data-plain-start={start}>{title}</strong>}
+      <span data-plain-start={start + (title ? title.length + 1 : 0)}>{text.slice(title ? title.length + 1 : 0).trimEnd()}</span>
+    </div>);
+  }
   if (!blocks?.length) return wrap(<div className="source-plain" data-plain-start={start}>{text}</div>);
   let offset = start;
   return wrap(<>

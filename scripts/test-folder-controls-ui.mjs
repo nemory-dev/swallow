@@ -43,11 +43,13 @@ try {
   await page.getByRole('button', { name: '자료 목록 펼치기', exact: true }).click();
   assert.equal(await page.locator('#library-panel').isVisible(), true);
   // The empty workspace entry also opens the folder chooser. Cancel makes no document.
+  await page.getByRole('button', { name: '내 자료 열기', exact: true }).click();
   await page.getByRole('button', { name: 'PDF·텍스트 파일 가져오기', exact: true }).click();
   assert.equal(await importDialog().getByLabel('학습 폴더', { exact: true }).inputValue(), '');
   await importDialog().getByText(/아직 학습 폴더가 없습니다/).waitFor();
   await importDialog().getByRole('button', { name: '취소', exact: true }).click();
   assert.equal(await page.getByRole('button', { name: 'PDF·텍스트 파일 가져오기', exact: true }).evaluate(element => element === document.activeElement), true, 'Cancel restores focus to the import button');
+  await page.keyboard.press('Escape');
   assert.equal((await state()).documents.length, 0);
   const folders = await page.evaluate(async () => [await window.swallow.createFolder('논문'), await window.swallow.createFolder('복습')]);
   await page.getByRole('button', { name: /^파일 가져오기/ }).click();
@@ -56,8 +58,8 @@ try {
   await importDialog().waitFor({ state: 'hidden', timeout: 30000 });
   const pdfId = (await state()).library.activeDocumentId;
   await waitForFolder(pdfId, folders[0].id);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).waitFor();
+  await page.locator('.study-original').waitFor();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).waitFor();
   await page.evaluate(async id => {
     const doc = (await window.swallow.getState()).library.documents.find(doc => doc.id === id);
     await window.swallow.study({ type: 'save-recall', documentId: id, unitId: doc.units[0].id, answer: '보존할 회상 답안' });

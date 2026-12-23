@@ -95,7 +95,7 @@ try {
   await page.screenshot({ path: join(screenshots, 'first-use.png'), fullPage: true });
   await page.getByRole('button', { name: '확인했어요', exact: true }).click();
   await page.getByRole('button', { name: '연결 패널 닫기', exact: true }).click();
-  await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
+  await page.getByRole('button', { name: '예제 읽어보기', exact: true }).click();
   await page.locator('.account-toggle').click();
   const state = await page.evaluate(() => window.swallow.getState());
   const slug = state.models.find(model => model.providerId === 'chatgpt').slug;
@@ -103,7 +103,7 @@ try {
   assert.match(await page.locator('.chatgpt-usage').innerText(), /ChatGPT 구독 사용/);
   await page.getByRole('button', { name: '연결 패널 닫기', exact: true }).click();
   assert.equal(await page.locator('#model-select:visible').count(), 0);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  await page.locator('.explanation-toggle').click();
   await page.getByRole('button', { name: '짧게 설명해줘', exact: true }).click();
   await page.getByText('ChatGPT 합성 응답으로 연결 흐름을 확인합니다.', { exact: true }).waitFor();
   await page.screenshot({ path: join(screenshots, 'study-response.png'), fullPage: true });

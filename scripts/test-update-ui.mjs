@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -95,7 +95,8 @@ async function ready(app, page) {
 }
 await withApp(false, async (_app, page) => {
   await openPanel(page);
-  await panel(page).getByText('현재 버전 · 0.1.0', { exact: true }).waitFor();
+  const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  await panel(page).getByText(`현재 버전 · ${version}`, { exact: true }).waitFor();
   assert.equal(await panel(page).getByRole('button', { name: '업데이트 확인', exact: true }).isDisabled(), true);
   await panel(page).getByText('개발 실행에서는 업데이트를 사용할 수 없습니다.', { exact: false }).waitFor();
   await page.screenshot({ path: join(artifacts, 'update-development.png'), fullPage: true });
@@ -113,9 +114,8 @@ if (process.platform === 'win32') await withApp(true, async (app, page) => {
 let id;
 const answer = '업데이트 전에 학습 답변을 저장합니다.';
 await withApp(true, async (app, page) => {
-  await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '예제 읽어보기', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill(answer);
   id = (await page.evaluate(() => window.swallow.getState())).library.activeDocumentId;
   assert.equal((await page.evaluate(id => window.swallow.getStudyWorkspace(id), id)).session.answer, '');
@@ -138,7 +138,7 @@ await withApp(true, async (app, page) => {
   await panel(page).getByText('앱을 재시작하고 업데이트를 적용합니다.', { exact: true }).waitFor();
 });
 await withApp(true, async (app, page) => {
-  await page.getByRole('button', { name: '이어하기', exact: true }).click();
+  await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill('저장 실패 시 화면에 남아야 하는 답변');
   await ready(app, page);
   await app.evaluate(({ ipcMain }) => {
@@ -153,8 +153,9 @@ await withApp(true, async (app, page) => {
   assert.equal(await page.getByRole('textbox', { name: '내 답변', exact: true }).inputValue(), '저장 실패 시 화면에 남아야 하는 답변');
 });
 await withApp(true, async (app, page) => {
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await settleVoiceLookup(page);
+  await page.locator('.long-answer').click();
   const legacyAnswer = '자유 읽기 답안도 재시작 전에 저장합니다.';
   await page.getByRole('textbox', { name: '회상 답안', exact: true }).fill(legacyAnswer);
   await openPanel(page);
@@ -170,24 +171,25 @@ await withApp(true, async (app, page) => {
   assert.equal(await app.evaluate(() => globalThis.__swallowUpdateTest.checks), 2);
 });
 await withApp(true, async (app, page) => {
-  await page.getByRole('button', { name: '이어하기', exact: true }).click();
+  await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     globalThis.__restoreStudyStorage = () => { Storage.prototype.setItem = original; };
     Storage.prototype.setItem = function(key, value) { if (key === 'swallow.study-drafts.v1') throw new Error('test quota'); original.call(this, key, value); };
   });
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill('메모리에만 남은 공부 답변');
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await ready(app, page);
   await panel(page).getByRole('button', { name: '재시작하고 업데이트', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.update-dialog [role="alert"]') || globalThis.__updateState.status === 'installing');
   assert.equal(await app.evaluate(() => globalThis.__swallowUpdateTest.installs), 0, '공부 화면을 벗어나도 메모리 초안 오류가 있으면 설치하지 않습니다.');
   await panel(page).getByRole('alert').filter({ hasText: '임시' }).waitFor();
   await panel(page).getByRole('button', { name: '닫기', exact: true }).click();
-  await page.getByRole('button', { name: '같이 공부하기', exact: true }).click();
-  await page.getByRole('button', { name: '이어하기', exact: true }).click();
+  await page.getByRole('button', { name: '한 부분씩 읽기', exact: true }).click();
+  await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
   await page.evaluate(() => globalThis.__restoreStudyStorage());
-  await page.getByRole('button', { name: '답변 저장하고 요점노트 보기', exact: true }).click();
+  await page.locator('.study-more > summary').click();
+  await page.getByRole('button', { name: '요점노트 미리보기', exact: true }).click();
   await page.getByRole('heading', { name: '이번 부분을 요점노트로 남겨요.', exact: true }).waitFor();
   await openPanel(page);
   await panel(page).getByRole('button', { name: '재시작하고 업데이트', exact: true }).click();
@@ -198,8 +200,8 @@ await withApp(true, async (app, page) => {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(root, 'tests/fixtures/pdf/diagram.pdf'));
   await page.getByRole('button', { name: '파일 가져오기', exact: false }).click();
   await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.locator('.study-original').waitFor();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await page.locator('.pdf-note > summary').click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem; globalThis.__restoreStorage = () => { Storage.prototype.setItem = original; };

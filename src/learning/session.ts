@@ -8,8 +8,14 @@ import { validateAIResultIdentity, validateResponseLanguage } from '../shared/ai
 import type { ResponseLanguage } from '../shared/types.js';
 
 const steps: StudyStep[] = ['explain', 'check', 'note', 'done'];
-export function studyQuestion(session: Pick<StudySession, 'guide' | 'responseLanguage'>): string {
-  return session.guide?.question ?? (session.responseLanguage === 'en' ? 'Explain the main idea of this passage in your own words.' : '이 구간의 핵심 내용을 자신의 말로 설명해 보세요.');
+export function studyQuestion(session: Pick<StudySession, 'guide' | 'responseLanguage' | 'sample'>): string {
+  if (session.guide) return session.guide.question;
+  if (session.sample === 'recall-v1') {
+    return session.responseLanguage === 'en'
+      ? 'What can explaining a text with the book closed reveal that rereading might miss?'
+      : '책을 덮고 설명해 보면, 다시 읽을 때 놓치기 쉬운 무엇을 알 수 있을까요?';
+  }
+  return (session.responseLanguage === 'en' ? 'Explain the main idea of this passage in your own words.' : '이 구간의 핵심 내용을 자신의 말로 설명해 보세요.');
 }
 function answerFeedback(value: unknown, question: string, answer: string, unknown: boolean, page?: number): StudyAnswerFeedback {
   const raw = object(value);
@@ -119,6 +125,7 @@ export function validateStudySession(value: unknown, doc: StudyDocument, expecte
   if (raw.guideStyle !== undefined && !['brief', 'simple', 'example', 'relearn'].includes(String(raw.guideStyle))) throw new Error('설명 방식이 잘못되었습니다.');
   if (raw.guideRevision !== undefined && (!Number.isInteger(raw.guideRevision) || Number(raw.guideRevision) < 1 || Number(raw.guideRevision) > 1000)) throw new Error('설명 지침 버전이 잘못되었습니다.');
   const session: StudySession = {
+    ...(doc.sample === 'recall-v1' ? { sample: doc.sample } : {}),
     ...(raw.responseLanguage === undefined ? {} : { responseLanguage: validateResponseLanguage(raw.responseLanguage) }),
     ...source, passageIndex: raw.passageIndex as number, step: raw.step as StudyStep,
     answer: text(raw.answer, '회상 답변', 10_000), unknown: raw.unknown, terms: terms(raw.terms), updatedAt: date(raw.updatedAt),
@@ -165,12 +172,16 @@ export function applySessionAction(doc: StudyDocument, session: StudySession, ac
       next.terms.push(term(action.term));
       if (next.step === 'done') next.step = 'note';
       break;
+    case 'pdf-section':
     case 'previous':
     case 'next': {
       if (next.step !== 'explain' && (action.type !== 'next' || next.step !== 'done')) {
         throw new Error(action.type === 'previous' ? '원문과 설명 단계에서 이전 구간으로 이동하세요.' : '노트를 저장한 뒤 다음 구간으로 이동하세요.');
       }
-      const location = action.type === 'previous' ? previousStudyLocation(doc, next) : nextStudyLocation(doc, next);
+      if (action.type === 'pdf-section' && !doc.pdf?.pages.some(page => page.segments)) throw new Error('PDF 페이지를 찾을 수 없습니다.');
+      const location = action.type === 'pdf-section'
+        ? { unitId: getUnit(doc, action.unitId).id, passageIndex: 0 }
+        : action.type === 'previous' ? previousStudyLocation(doc, next) : nextStudyLocation(doc, next);
       if (!location) return next;
       return validateStudySession({ documentId: doc.id, sourceHash: next.sourceHash, ...location, step: 'explain', answer: '', unknown: false, terms: [], updatedAt: now,
         ...(nextResponseLanguage === undefined ? {} : { responseLanguage: nextResponseLanguage }) }, doc, next.sourceHash);
@@ -212,6 +223,13 @@ export function prepareStudyCompletion(doc: StudyDocument, session: StudySession
   const completed = validateStudySession({ ...current, step: 'done', updatedAt: now }, doc, current.sourceHash);
   return { note, session: applySessionAction(doc, completed, { type: 'next', documentId: doc.id }, now, nextResponseLanguage) };
 }
+export function withReviewQuestion(note: StudyNote, value: string | null): StudyNote {
+  const next = { ...note };
+  if (value === null) delete next.reviewQuestion;
+  else next.reviewQuestion = requireText(value, '복습 질문', 1500).trim();
+  return next;
+}
+
 export function validateStudyNote(value: unknown, doc?: StudyDocument, expectedSourceHash?: string): StudyNote {
   const raw = object(value), source = reference(raw.source);
   if (expectedSourceHash !== undefined && source.sourceHash !== expectedSourceHash) throw new Error('노트의 원문 버전이 변경되었습니다.');
@@ -226,6 +244,7 @@ export function validateStudyNote(value: unknown, doc?: StudyDocument, expectedS
     userAnswer: text(raw.userAnswer, '회상 답변', 10_000), unknown: raw.unknown,
     unresolved: raw.unresolved.map(item => requireText(item, '미해결 내용', 6000)), terms: terms(raw.terms), createdAt: date(raw.createdAt), updatedAt: date(raw.updatedAt),
   };
+  if (raw.reviewQuestion !== undefined) note.reviewQuestion = requireText(raw.reviewQuestion, '복습 질문', 1500);
   if (raw.relearning !== undefined) note.relearning = learningAttempts(raw.relearning);
   if (raw.page !== undefined) {
     if (!Number.isInteger(raw.page) || Number(raw.page) < 1 || Number(raw.page) > 300) throw new Error('노트의 PDF 페이지가 잘못되었습니다.');

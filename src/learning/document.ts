@@ -1,4 +1,4 @@
-import type { AddDocumentInput, LibraryState, ReadingUnit, StudyAction, StudyDocument } from '../shared/types.js';
+import type { AddDocumentInput, LibraryState, ReadingUnit, Rating, StudyAction, StudyDocument } from '../shared/types.js';
 import { requireText, validateFeedback, validateGuide } from './guide.js';
 import { splitPdfSource, validatePdf, unitPage } from './pdf.js';
 import { validateSourceUrl } from './reading.js';
@@ -9,6 +9,12 @@ import { PublicError } from '../shared/public-errors.js';
 
 export const MAX_SOURCE_LENGTH = 1_000_000;
 export const MAX_DOCUMENTS = 20;
+export function nextReviewAt(rating: Rating, now = new Date().toISOString()): string {
+  const days = { again: 1, hard: 3, good: 7 };
+  if (typeof rating !== 'string' || !Object.hasOwn(days, rating)) throw new Error('복습 평가가 잘못되었습니다.');
+  return new Date(Date.parse(now) + days[rating] * 86_400_000).toISOString();
+}
+
 export function emptyLibrary(): LibraryState { return { version: 1, documents: [], activeDocumentId: null, selectedModel: null }; }
 
 export function splitSource(source: string): ReadingUnit[] {
@@ -56,6 +62,7 @@ export function createDocument(input: AddDocumentInput, options: { id?: string; 
     id: options.id ?? crypto.randomUUID(), title, source: input.source, goal: input.goal.trim(),
     createdAt: options.now ?? new Date().toISOString(), units: pdf ? splitPdfSource(input.source, pdf.pages) : splitSource(input.source),
     passageVersion: 2,
+    ...(input.sample === 'recall-v1' ? { sample: input.sample } : {}),
     position: 0, readUnitIds: [], guides: {}, recalls: {},
     ...(sourceUrl === undefined ? {} : { sourceUrl }),
     ...(webBlocks?.length ? { webBlocks } : {}),
@@ -129,10 +136,8 @@ export function applyStudyAction(library: LibraryState, action: StudyAction, now
       getUnit(doc, action.unitId);
       const record = doc.recalls[action.unitId];
       if (!record?.answer.trim()) throw new Error('먼저 회상 답변을 저장해 주세요.');
-      const days = { again: 1, hard: 3, good: 7 };
-      if (!Object.hasOwn(days, action.rating)) throw new Error('복습 평가가 잘못되었습니다.');
+      record.reviewAt = nextReviewAt(action.rating, now);
       record.rating = action.rating;
-      record.reviewAt = new Date(Date.parse(now) + days[action.rating] * 86_400_000).toISOString();
       break;
     }
     case 'delete-document':

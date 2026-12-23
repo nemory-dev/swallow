@@ -29,15 +29,15 @@ try {
   await launch(); await createFolder('AI Agent');
   const folderId = (await state()).folders[0].id;
   await page.getByRole('button', { name: '＋ 문서 추가', exact: true }).click();
-  let dialog = page.locator('.document-dialog');
+  let dialog = page.locator('.document-dialog[open]');
   await dialog.getByLabel(/^제목/).fill('폴더 자료');
   await dialog.getByLabel('원문', { exact: true }).fill('공통 원문에서 AI Agent를 학습합니다. '.repeat(60));
   await dialog.getByRole('button', { name: /추가|저장|시작/ }).last().click();
   await dialog.waitFor({ state: 'hidden' });
   let snapshot = await state(); const id = snapshot.library.activeDocumentId;
   assert.equal(snapshot.documents.find(doc => doc.id === id).folderId, folderId);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).waitFor();
+  await page.locator('.study-original').waitFor();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).waitFor();
   let before = await page.evaluate(id => window.swallow.getStudyWorkspace(id), id);
   await page.getByRole('button', { name: '미분류', exact: true }).click();
   assert.equal(await page.locator('.document-list .document-item').count(), 0);
@@ -46,12 +46,14 @@ try {
   await page.getByLabel('모르는 용어', { exact: true }).fill('공통');
   await page.getByRole('button', { name: '내 자료에서 찾기', exact: true }).click();
   await page.getByText('일치하는 자료와 요점노트가 없습니다.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.getByRole('textbox', { name: '내 답변', exact: true }).fill('폴더를 바꿔도 유지할 임시 답변');
   await page.getByRole('button', { name: '전체 자료', exact: true }).click();
   assert.equal(await page.getByRole('textbox', { name: '내 답변', exact: true }).inputValue(), '폴더를 바꿔도 유지할 임시 답변');
-  await page.getByRole('button', { name: '답변 저장', exact: true }).click();
-  await page.getByText(/자 · 저장된 답변/).waitFor();
+  await page.locator('.study-more > summary').click();
+  await page.getByRole('button', { name: '답변만 저장하고 멈추기', exact: true }).click();
+  await page.getByRole('button', { name: /^(이어서 읽기|답변 이어쓰기|노트 확인하기)$/ }).click();
+  await page.getByText(/자 · 답변 저장됨/).waitFor();
   before = await page.evaluate(id => window.swallow.getStudyWorkspace(id), id);
   await page.getByRole('button', { name: 'AI Agent 폴더 관리', exact: true }).click();
   await page.getByRole('button', { name: '이름 변경', exact: true }).click();
@@ -73,7 +75,7 @@ try {
   assert.match(await page.locator('.library-tools').innerText(), /LangGraph/);
   await page.locator('.library-tools').getByRole('button', { name: '닫기', exact: true }).click();
   await page.screenshot({ path: join(artifacts, 'desktop.png'), fullPage: true });
-  await app.close(); app = null; await launch(); dialog = page.locator('.document-dialog');
+  await app.close(); app = null; await launch(); dialog = page.locator('.document-dialog[open]');
   snapshot = await state(); assert.equal(snapshot.documents.find(doc => doc.id === id).folderId, folderId);
   assert.equal(snapshot.folders[0].name, 'LangGraph');
   assert.deepEqual(await page.evaluate(id => window.swallow.getStudyWorkspace(id), id), before);
@@ -89,7 +91,8 @@ try {
   for (const path of [textPath, join(projectRoot, 'tests/fixtures/pdf/diagram.pdf')]) {
     const count = (await state()).documents.length;
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, path);
-    await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /^파일 가져오기 [.]pdf/ }).click();
     await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.waitForFunction(count => globalThis.__folderState.documents.length === count + 1, count, { timeout: 30000 });
     snapshot = await state(); assert.equal(snapshot.documents.find(doc => doc.id === snapshot.library.activeDocumentId).folderId, importFolderId);

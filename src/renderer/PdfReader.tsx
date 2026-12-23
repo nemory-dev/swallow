@@ -1,6 +1,6 @@
 import type { AppLanguage } from '../shared/i18n.js';
 import { useLanguage } from './LanguageContext.js';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReadingUnit, StudyDocument, SwallowBridge, VisualEvidence } from '../shared/types.js';
 import { unitPage } from '../learning/pdf.js';
 import { useUpdatePreparation } from './update-preparation.js';
@@ -14,21 +14,47 @@ export function VisualEvidenceList({ evidence, onPage, responseLanguage = 'ko' }
   </div>)}</div>;
 }
 
-export function PdfPassageSource({ bridge, doc, unit, pending }: {
+export function PdfPassageSource({ bridge, doc, unit, pending, children, count }: {
   bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; pending: boolean;
+  children: ReactNode; count: number;
 }) {
   const { t } = useLanguage();
+  const [showText, setShowText] = useState(false);
+  const revealText = useCallback(() => setShowText(true), []);
   const page = unitPage(doc, unit)?.page;
-  if (!page) return null;
-  return <details className="study-pdf" open>
-    <summary>{t('study.pdfSource', { page })}</summary>
-    <p className="small-copy">{t('pdf.passageFiguresHelp')}</p>
-    <PdfReader bridge={bridge} doc={doc} unit={unit} requestedPage={null} pending={pending} />
+  if (!page) return children;
+  if (doc.pdf?.pages[page - 1]?.segments) return <>
+    {children}
+    <PdfOriginal bridge={bridge} doc={doc} unit={unit} pending={pending} requestedPage={null} />
+  </>;
+  return <>
+    <details className="study-pdf" open>
+      <summary>{t('study.pdfSource', { page })}</summary>
+      <p className="small-copy">{t('pdf.passageFiguresHelp')}</p>
+      <PdfReader bridge={bridge} doc={doc} unit={unit} requestedPage={null} pending={pending} onPageError={revealText} />
+    </details>
+    <details className="study-original" open={showText} onToggle={event => setShowText(event.currentTarget.open)}>
+      <summary>{t('pdf.extractedPassage', { page, count })}</summary>
+      {children}
+    </details>
+  </>;
+}
+
+export function PdfOriginal(props: React.ComponentProps<typeof PdfReader>) {
+  const { t } = useLanguage();
+  const page = unitPage(props.doc, props.unit);
+  const [shown, setShown] = useState(!!props.requestedPage);
+  useEffect(() => { if (props.requestedPage) setShown(true); }, [props.requestedPage]);
+  if (!page?.segments) return <PdfReader {...props} />;
+  return <details className="study-pdf" open={shown} onToggle={event => setShown(event.currentTarget.open)}>
+    <summary>{t('pdf.original', { page: page.page })}</summary>
+    {shown && <PdfReader {...props} />}
   </details>;
 }
 
-export function PdfReader({ bridge, doc, unit, requestedPage, pending }: {
+export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageError }: {
   bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; requestedPage: { page: number } | null; pending: boolean;
+  onPageError?: () => void;
 }) {
   const { t, formatNumber, errorText, localizeText } = useLanguage();
   const currentPage = unitPage(doc, unit)!.page;
@@ -45,6 +71,7 @@ export function PdfReader({ bridge, doc, unit, requestedPage, pending }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const metadata = doc.pdf!.pages[page - 1]!;
   const noteKey = `swallow.pdf-note.${doc.id}.${page}`;
+  useEffect(() => { if (error && page === currentPage) onPageError?.(); }, [error, page, currentPage, onPageError]);
   useUpdatePreparation(async () => {
     if (savingRef.current) throw new Error('PDF 메모 저장을 마친 뒤 업데이트해 주세요.');
     if (noteError) throw new Error('PDF 임시 메모 저장소에 문제가 있습니다. 그림 메모를 저장한 뒤 업데이트해 주세요.');

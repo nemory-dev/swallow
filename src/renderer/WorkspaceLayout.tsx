@@ -4,19 +4,33 @@ import { defaultPanels, panelLimits, parsePanels, resizedPanel, visiblePanels, t
 import './workspace.css';
 
 export type WorkspaceMode = 'study' | 'translate';
+const DENSITY_KEY = 'swallow.reading-density.v1';
+const densities = ['compact', 'normal', 'large'] as const;
+type Density = typeof densities[number];
+
+function loadDensity(): Density {
+  try {
+    const value = localStorage.getItem(DENSITY_KEY);
+    return densities.find(item => item === value) ?? 'normal';
+  } catch { return 'normal'; }
+}
+
 const KEY = 'swallow.panels.v1';
-const Context = createContext({ mode: 'study' as WorkspaceMode, panels: defaultPanels, change: (_value: Partial<Panels>) => {}, openRight: () => {}, closeRight: () => {} });
+const Context = createContext({ mode: 'study' as WorkspaceMode, panels: defaultPanels, setPractice: (_view: ReactNode) => {}, rightOverlay: false, change: (_value: Partial<Panels>) => {}, openRight: () => {}, closeRight: () => {} });
 export const useWorkspace = () => useContext(Context);
 
-export function WorkspaceLayout({ mode, onMode, documentId, children }: { mode: WorkspaceMode; onMode: (mode: WorkspaceMode) => void; documentId?: string; children: ReactNode }) {
+export function WorkspaceLayout({ mode, onMode, documentId, compactReview, children }: { compactReview?: ReactNode; mode: WorkspaceMode; onMode: (mode: WorkspaceMode) => void; documentId?: string; children: ReactNode }) {
   const { t } = useLanguage();
   const [saved, setSaved] = useState(() => { try { return parsePanels(localStorage.getItem(KEY)); } catch { return { ...defaultPanels }; } });
   const savedRef = useRef(saved);
   const [width, setWidth] = useState(window.innerWidth);
+  const [practice, setPractice] = useState<ReactNode>(null);
   const [overlay, setOverlay] = useState<PanelSide | null>(null);
   const [error, setError] = useState(false);
+  const [density, setDensity] = useState(loadDensity);
+  const [densityError, setDensityError] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  useEffect(() => { setOverlay(null); }, [documentId]);
+  useEffect(() => { setOverlay(null); setPractice(null); }, [documentId]);
   useEffect(() => {
     const resize = () => { setWidth(window.innerWidth); setOverlay(null); };
     window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize);
@@ -27,6 +41,18 @@ export function WorkspaceLayout({ mode, onMode, documentId, children }: { mode: 
     const next = { ...savedRef.current, ...value }; savedRef.current = next; setSaved(next);
     try { localStorage.setItem(KEY, JSON.stringify(next)); setError(false); } catch { setError(true); }
   };
+  const changeDensity = (next: Density) => {
+    const reader = container.current?.querySelector<HTMLElement>('.study-pane, .reading-pane');
+    const anchor = reader && Array.from(reader.querySelectorAll<HTMLElement>('.study-source, .source-text, .study-pdf, .study-actions, .study-question'))
+      .find(el => el.checkVisibility() && el.getBoundingClientRect().bottom >= reader.getBoundingClientRect().top);
+    const top = anchor?.getBoundingClientRect().top;
+    setDensity(next);
+    try { localStorage.setItem(DENSITY_KEY, next); setDensityError(false); }
+    catch { setDensityError(true); }
+    if (reader && anchor && top !== undefined) requestAnimationFrame(() => {
+      if (anchor.isConnected) reader.scrollTop += anchor.getBoundingClientRect().top - top;
+    });
+  };
   const toggle = (side: PanelSide) => {
     const field = side === 'left' ? 'leftClosed' : 'rightClosed';
     if (width < (side === 'left' ? 800 : 1200)) setOverlay(panels[field] ? side : null);
@@ -36,7 +62,7 @@ export function WorkspaceLayout({ mode, onMode, documentId, children }: { mode: 
   const restoreToggle = (side: PanelSide) => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`.workspace-toolbar [aria-controls="${side === 'left' ? 'library-panel' : 'auxiliary-panel'}"]`)?.focus());
   const closeRight = () => { setOverlay(null); if (width >= 1200) change({ rightClosed: true }); restoreToggle('right'); };
   useEffect(() => {
-    if (!overlay) return;
+    if (!overlay || practice) return;
     const panel = container.current?.querySelector<HTMLElement>(overlay === 'left' ? '.library-pane' : '.auxiliary-pane');
     if (!panel) return;
     const background = [...(container.current?.children ?? [])].filter((element): element is HTMLElement => element instanceof HTMLElement && element !== panel && !element.classList.contains('panel-backdrop'));
@@ -56,19 +82,28 @@ export function WorkspaceLayout({ mode, onMode, documentId, children }: { mode: 
     };
     window.addEventListener('keydown', keyboard);
     return () => { window.removeEventListener('keydown', keyboard); for (const element of background) element.inert = false; panel.removeAttribute('role'); panel.removeAttribute('aria-modal'); };
-  }, [overlay]);
+  }, [overlay, practice]);
   const style = { '--left-width': `${panels.leftClosed ? 0 : panels.left}px`, '--right-width': `${panels.rightClosed ? 0 : panels.right}px` } as CSSProperties;
-  return <Context.Provider value={{ mode, panels, change, openRight, closeRight }}>
-    <div className="workspace-toolbar">
+  return <Context.Provider value={{ mode, panels, change, openRight, closeRight, setPractice, rightOverlay: overlay === 'right' }}>
+    {practice && <main data-density={density} className="practice-view">{practice}</main>}
+    <div className="workspace-toolbar" hidden={!!practice}>
       <button className="secondary-button library-panel-toggle" aria-controls="library-panel" aria-expanded={!panels.leftClosed} onClick={() => toggle('left')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d={panels.leftClosed ? 'm13 9 3 3-3 3' : 'm17 9-3 3 3 3'} /></svg>{t(panels.leftClosed ? 'ux.expandLibrary' : 'ux.collapseLibrary')}</button>
+      {panels.leftClosed && compactReview}
       <div className="workspace-modes" role="group" aria-label={t('ux.activity')}>
         <button aria-pressed={mode === 'study'} onClick={() => onMode('study')}>{t('ux.study')}</button>
         <button aria-pressed={mode === 'translate'} onClick={() => { onMode('translate'); openRight(); }}>{t('ux.translate')}</button>
       </div>
-      <button className="secondary-button" aria-controls="auxiliary-panel" aria-expanded={!panels.rightClosed} onClick={() => toggle('right')}>{t('ux.toolsToggle')}</button>
+      <div className="reader-settings">
+        <select aria-label={t('read.display')} title={t('read.display')} value={density}
+          onChange={event => changeDensity(event.target.value as Density)}>
+          {densities.map(value => <option key={value} value={value}>{t(`read.${value}` as const)}</option>)}
+        </select>
+        <button className="secondary-button" aria-controls="auxiliary-panel" aria-expanded={!panels.rightClosed} onClick={() => toggle('right')}>{t('ux.toolsToggle')}</button>
+      </div>
     </div>
     {error && <p role="status" className="small-copy panel-save-error">{t('ux.panelSaveError')}</p>}
-    <div ref={container} className={`workspace adjustable-workspace ${panels.leftClosed ? 'left-closed' : ''} ${panels.rightClosed ? 'right-closed' : ''} ${overlay ? `overlay-${overlay}` : ''}`} style={style}>
+    {densityError && <p role="alert" className="small-copy panel-save-error">{t('read.settingsError')}</p>}
+    <div hidden={!!practice} data-density={density} ref={container} className={`workspace adjustable-workspace ${panels.leftClosed ? 'left-closed' : ''} ${panels.rightClosed ? 'right-closed' : ''} ${overlay ? `overlay-${overlay}` : ''}`} style={style}>
       {overlay && <button className="panel-backdrop" tabIndex={-1} aria-label={t('common.close')} onClick={() => { restoreToggle(overlay); setOverlay(null); }} />}
       {children}
     </div>

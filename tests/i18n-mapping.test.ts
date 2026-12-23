@@ -16,7 +16,7 @@ describe('기존 화면 enum과 번역 key의 typed mapping', () => {
   it('현재 설명 방식과 학습 단계를 모두 번역한다', () => {
     const t = createTranslator('en');
     expect(t(explanationStyleMessageKeys.relearn)).toBe('Explain again from my answer');
-    expect(t(studyStepMessageKeys.check)).toBe('Check understanding');
+    expect(t(studyStepMessageKeys.check)).toBe('Recall');
     for (const mapping of [styleKeys, stepKeys, ratingKeys, scopeKeys, methodKeys]) {
       for (const key of Object.values(mapping)) expect(Object.hasOwn(catalogs.ko, key)).toBe(true);
     }

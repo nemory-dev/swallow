@@ -9,6 +9,40 @@ function setup() {
   return { entries, bridge: createBrowserPreview() };
 }
 describe('브라우저 공부 세션 보존', () => {
+  it('예제와 제목이 같은 일반 자료를 구별하고 새로고침 후에도 질문과 노트 일정을 유지한다', async () => {
+    const { bridge } = setup();
+    const input = { title: '능동적 회상', source: '예제 문단입니다.', goal: '' };
+    await bridge.addDocument(input);
+    const other = (await bridge.getState()).library.activeDocumentId!;
+    await bridge.studySession({ type: 'start', documentId: other });
+    await bridge.studySession({ type: 'step', documentId: other, step: 'check' });
+    const normal = await bridge.completeStudy(other, '일반 답변');
+    await bridge.addDocument({ ...input, sample: 'recall-v1' });
+    const id = (await bridge.getState()).library.activeDocumentId!;
+    await bridge.studySession({ type: 'start', documentId: id });
+    await bridge.studySession({ type: 'step', documentId: id, step: 'check' });
+    const note = (await bridge.completeStudy(id, '예제 답변')).notes[0]!;
+    expect(note.question).not.toBe(normal.notes[0]!.question);
+    await bridge.scheduleNoteReview(note.id, 'again');
+    const original = structuredClone((await bridge.getState()).dueReviews!);
+    expect(original[0]?.prompt).toMatchObject({ kind: 'original', text: note.question });
+    const updates = vi.fn();
+    bridge.onState(updates);
+    await bridge.setReviewQuestion(note.id, '나의질문으로복습');
+    const scheduled = [{ ...original[0], prompt: { kind: 'personal', text: '나의질문으로복습' } }];
+    expect(updates).toHaveBeenCalledWith(expect.objectContaining({ dueReviews: scheduled }));
+    const reopened = createBrowserPreview();
+    expect((await reopened.getState()).dueReviews).toEqual(scheduled);
+    const custom = { ...note, reviewQuestion: '나의질문으로복습' };
+    expect(await reopened.getStudyNote(note.id)).toEqual(custom);
+    expect(await reopened.searchStudyNotes('나의질문으로복습')).toEqual([custom]);
+    expect(await reopened.setReviewQuestion(note.id, null)).toEqual(note);
+    expect((await reopened.getState()).dueReviews).toEqual(original);
+    expect((await createBrowserPreview().getState()).dueReviews).toEqual(original);
+    await reopened.scheduleNoteReview(note.id, null);
+    expect((await reopened.getState()).dueReviews).toEqual([]);
+    expect((await reopened.getState()).documents?.find(doc => doc.id === id)?.noteCount).toBe(1);
+  });
   it('문서 삭제 시 관련 답변과 노트를 삭제하고 다른 문서는 유지한다', async () => {
     const { bridge, entries } = setup();
     await bridge.addDocument({ title: '삭제할 문서', source: '삭제할 원문', goal: '' });
@@ -65,6 +99,9 @@ describe('브라우저 공부 세션 보존', () => {
     await bridge.addDocument({ title: '자료', source: '현재 원문입니다.', goal: '' });
     const id = (await bridge.getState()).library.activeDocumentId!;
     entries.set('swallow.study.v1', '{broken');
+    const reopened = await createBrowserPreview().getState();
+    expect(reopened.notice).toContain('보존');
+    expect(reopened.library.activeDocumentId).toBe(id);
     await expect(bridge.getStudyWorkspace(id)).rejects.toThrow('보존');
     await expect(bridge.studySession({ type: 'start', documentId: id })).rejects.toThrow('보존');
     expect(entries.get('swallow.study.v1')).toBe('{broken');

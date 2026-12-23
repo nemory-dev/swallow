@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, link, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_PDF_BYTES, MAX_PDF_PAGES, pdfSource } from '../src/learning/pdf.js';
-import type { AddDocumentInput, PdfPage } from '../src/shared/types.js';
+import type { AddDocumentInput, PdfPage, StudyDocument } from '../src/shared/types.js';
 
 export interface PdfLaunch { command: string; args: string[]; env?: NodeJS.ProcessEnv; resultFd: 3 }
 const pdfErrors: Record<string, string> = {
@@ -89,10 +89,23 @@ export class PdfStore {
   private rendering: Promise<unknown> = Promise.resolve();
   private pending = 0;
   private readonly cache = new Map<string, string>();
-  constructor(private readonly directory: string, private readonly executable: string | PdfLaunch) {}
+  constructor(private readonly directory: string, private readonly executable: string | PdfLaunch, private readonly structureWorker?: PdfLaunch) {}
   private path(assetId: string) {
     if (!/^[a-f0-9]{64}$/.test(assetId)) throw new Error('PDF 원본 ID가 잘못되었습니다.');
     return join(this.directory, `${assetId}.pdf`);
+  }
+  async studyCopy(doc: StudyDocument, signal: AbortSignal) {
+    const pdf = doc.pdf;
+    if (!pdf || !this.structureWorker || pdf.pages.some(p => p.segments)) return null;
+    const path = this.path(pdf.assetId);
+    await verifyAsset(path, pdf.assetId, signal);
+    const layout = await runPdfHelper(this.structureWorker, ['structure', path], signal, 30_000);
+    const extracted = pdf.pages.map(p => ({
+      method: p.method, text: doc.source.slice(p.start, p.end).replace(/^# PDF \d+쪽\n\n/, ''),
+    }));
+    const { source, pages } = pdfSource(extracted, layout);
+    if (!pages.some(p => p.segments)) return null;
+    return { source, pdf: { assetId: pdf.assetId, pages } };
   }
   async import(path: string, title: string, signal: AbortSignal): Promise<{ input: AddDocumentInput; rollback: () => Promise<void> }> {
     signal.throwIfAborted();
@@ -135,7 +148,15 @@ export class PdfStore {
       signal.throwIfAborted();
       const raw = await runPdfHelper(this.executable, ['inspect', destination], signal);
       if (!Array.isArray(raw) || !raw.length || raw.length > MAX_PDF_PAGES || raw.some(p => !p || typeof p.text !== 'string' || !['text', 'ocr', 'empty'].includes(p.method))) throw new Error('PDF 추출 결과가 잘못되었습니다.');
-      const result = pdfSource(raw as { text: string; method: PdfPage['method'] }[]);
+      let layout: unknown;
+      if (this.structureWorker && raw.some(p => p.method === 'text')) {
+        try { layout = await runPdfHelper(this.structureWorker, ['structure', destination], signal, 30_000); }
+        catch {
+          signal.throwIfAborted();
+          console.warn('Tagged PDF analysis unavailable. Using platform text extraction.');
+        }
+      }
+      const result = pdfSource(raw as { text: string; method: PdfPage['method'] }[], layout);
       signal.throwIfAborted();
       return { input: { title, goal: '', source: result.source, pdf: { assetId, pages: result.pages } }, rollback };
     } catch (error) {

@@ -21,6 +21,7 @@ import { fetchDocumentUrl } from './document-url.js';
 import { fetchChatGPTShare } from './chatgpt-share.js';
 import { isChatGPTUrl } from './shared-response.js';
 import { getDocument, getUnit } from '../src/learning/document.js';
+import { unitPage } from '../src/learning/pdf.js';
 import { studyPassage } from '../src/learning/session.js';
 import { termSearchUrl } from './study-input.js';
 import { questionSourceUrl } from '../src/learning/source-question.js';
@@ -48,9 +49,8 @@ let importCommitStarted = false;
 let activeOperations = 0;
 let installingUpdate = false;
 let maintainingStorage = false;
-const pdfStore = new PdfStore(join(app.getPath('userData'), 'pdf'), process.platform === 'win32'
-  ? { command: process.execPath, args: ['--max-old-space-size=512', windowsPdfWorker, '--parent-pid', String(process.pid)], env: pdfWorkerEnvironment(process.env), resultFd: 3 }
-  : pdfHelper);
+const pdfWorker = { command: process.execPath, args: ['--max-old-space-size=512', windowsPdfWorker, '--parent-pid', String(process.pid)], env: pdfWorkerEnvironment(process.env), resultFd: 3 as const };
+const pdfStore = new PdfStore(join(app.getPath('userData'), 'pdf'), process.platform === 'win32' ? pdfWorker : pdfHelper, pdfWorker);
 const csp = `default-src 'self'; script-src 'self'${devUrl ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${devUrl ? "'self' ws://127.0.0.1:5173" : "'none'"}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`;
 
 function uiLanguage(): AppLanguage {
@@ -169,6 +169,13 @@ else {
     registerHandler('study-session', action => { speech.control('stop'); return service.studySession(action as import('../src/shared/types.js').SessionAction); });
     registerHandler('study-explain', (id, style) => { speech.control('stop'); return service.explainStudy(id as string, style as import('../src/shared/types.js').ExplanationStyle); });
     registerHandler('study-feedback', id => { speech.control('stop'); return service.feedbackStudy(id as string); });
+    registerHandler('study-note', id => service.getStudyNote(id as string));
+    registerHandler('review-question', (id, value) => service.setReviewQuestion(id as string, value as string | null));
+    registerHandler('review-figure', async id => {
+      const { assetId, page, memo } = service.reviewPage(id as string);
+      return { image: await pdfStore.render(assetId, page), memo };
+    });
+    registerHandler('study-review', (id, rating) => service.scheduleNoteReview(id as string, rating as import('../src/shared/types.js').Rating | null));
     registerHandler('study-save-note', id => { speech.control('stop'); return service.saveStudyNote(id as string); });
     registerHandler('study-complete', (id, answer) => { speech.control('stop'); return service.completeStudy(id as string, answer as string); });
     registerHandler('study-source-question', input => service.askSourceQuestion(input as import('../src/shared/types.js').SourceQuestionInput));
@@ -226,6 +233,27 @@ else {
     registerHandler('guide', (documentId, unitId) => service.generate('guide', documentId as string, unitId as string));
     registerHandler('feedback', (documentId, unitId) => service.generate('feedback', documentId as string, unitId as string));
     registerHandler('cancel-request', () => service.cancelRequest());
+    registerHandler('study-pdf-copy', async id => {
+      const state = service.getState();
+      if (state.library.activeDocumentId !== id || state.busy || importing) throw new PublicError('public.pdfCopyBusy');
+      const doc = getDocument(state.library, id as string);
+      const session = service.getStudyWorkspace(doc.id).session;
+      const page = session && unitPage(doc, getUnit(doc, session.unitId))?.page;
+      if (!page || !session || session.step !== 'explain') throw new PublicError('public.pdfCopyBusy');
+      const controller = new AbortController();
+      importing = controller;
+      try {
+        const input = await pdfStore.studyCopy(doc, controller.signal);
+        if (!input) throw new PublicError('public.pdfNoStructure');
+        const latest = service.getState();
+        if (latest.library.activeDocumentId !== id || latest.busy || controller.signal.aborted) throw new PublicError('public.pdfCopyBusy');
+        importCommitStarted = true;
+        speech.control('stop');
+        const folderId = latest.documents?.find(d => d.id === id)?.folderId;
+        const title = doc.title.slice(0, 145) + translate(uiLanguage(), 'pdf.copySuffix');
+        await service.addDocument({ ...input, title, goal: doc.goal, folderId }, { page, passage: studyPassage(doc, session) });
+      } finally { importing = null; importCommitStarted = false; }
+    });
     registerHandler('import-document', async target => {
       const folderId = target === undefined || target === null ? null : validateFolderId(target as string);
       if (folderId && !service.getState().folders?.some(folder => folder.id === folderId)) throw new PublicError('public.folderMissing');

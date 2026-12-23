@@ -18,11 +18,12 @@ const app = await electron.launch({ executablePath: electronPath, args: ['.'], c
 try {
   const page = await app.firstWindow();
   page.on('pageerror', e => errors.push(e.message));
-  await page.getByRole('heading', { name: '막막하면, 한 부분부터 같이 시작해요.' }).waitFor();
+  await page.getByRole('heading', { name: '한 문단부터 가볍게 읽어 보세요.' }).waitFor();
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(projectRoot, 'tests/fixtures/pdf/diagram.pdf'));
+  await page.getByRole('button', { name: '내 자료 열기', exact: true }).click();
   await page.getByRole('button', { name: /PDF·텍스트 파일 가져오기/ }).click();
   await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await page.locator('.pdf-page-preview img').waitFor({ timeout: 30000 });
   assert.match(await page.locator('.source-text').innerText(), /Water moves from reservoir A/);
   await page.screenshot({ path: join(screenshots, 'desktop.png') });
@@ -41,6 +42,7 @@ try {
   await page.getByRole('button', { name: '메모 저장', exact: true }).click();
   await page.locator('.source-heading').getByRole('button', { name: '회상을 위해 숨기기' }).click();
   assert.equal(await page.locator('.pdf-reader').count(), 0);
+  await page.locator('.long-answer').click();
   await page.getByRole('textbox', { name: '회상 답안', exact: true }).fill('저수지 A에서 탱크 B로 이동한다.');
   await page.getByRole('button', { name: '답안 저장', exact: true }).click();
   const state = await page.evaluate(() => window.swallow.getState());
@@ -66,7 +68,8 @@ const again = await electron.launch({ executablePath: electronPath, args: ['.'],
 try {
   const page = await again.firstWindow();
   page.on('pageerror', e => errors.push(e.message));
-  await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
+  await page.locator('.long-guide').click();
   await page.locator('.guide-content').waitFor();
   await page.locator('.pdf-page-preview img[alt^="원본 PDF 1쪽"]').waitFor();
   await page.locator('.guide-content').getByRole('button', { name: 'PDF 1쪽 근거 보기 ↗' }).click();
@@ -76,6 +79,7 @@ try {
   await page.locator('.pdf-page-preview img[alt^="원본 PDF 1쪽"]').waitFor({ timeout: 5000 });
   await page.locator('.source-heading').getByRole('button', { name: '회상을 위해 숨기기' }).click();
   assert.equal(await page.locator('.pdf-reader').count(), 0);
+  await page.locator('.long-answer').click();
   await page.locator('.feedback-content').getByRole('button', { name: 'PDF 1쪽 근거 보기 ↗' }).click();
   await page.locator('.pdf-page-preview img[alt^="원본 PDF 1쪽"]').waitFor();
   await page.screenshot({ path: join(screenshots, 'evidence.png') });

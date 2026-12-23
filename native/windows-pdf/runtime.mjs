@@ -44,8 +44,89 @@ async function render(page, document, longest, format) {
   } finally { document.canvasFactory.destroy({ canvas, context }); }
 }
 
+// Resolve marked content in the accessibility tree's reading order. Never infer
+// missing columns from spaces: rejected pages retain the platform extraction.
+export function taggedBlocks(tree, items) {
+  if (!tree || !Array.isArray(items) || items.length > 100000) return null;
+  const stack = [], marked = new Map(), blocks = [];
+  for (const item of items) {
+    if (item.type === 'beginMarkedContent' || item.type === 'beginMarkedContentProps') {
+      stack.push(item);
+    } else if (item.type === 'endMarkedContent') {
+      if (!stack.pop()) return null;
+    } else if ((item.str || item.hasEOL) && !stack.some(tag => tag.tag === 'Artifact')) {
+      const id = stack.findLast(tag => tag.id)?.id;
+      if (!id && item.str.trim()) return null;
+      if (!id) continue;
+      const value = marked.get(id) ?? '';
+      marked.set(id, value + item.str + (item.hasEOL ? '\n' : ''));
+    }
+    if (stack.length > 128) return null;
+  }
+  if (stack.length) return null;
+  // Line wraps in Korean may split a word or precede a particle. Preserve explicit spaces.
+  const clean = text => text
+    .replace(/([가-힣a-zA-Z0-9)])\n(?=(?:은|는|이|가|을|를|로|에서|으로|에|에도|와|과|의|도|만)(?:\s|[.,]|$))/gu, '$1')
+    .replace(/([가-힣])\n(?=[가-힣])/gu, (_, last) => /[은는이가을를의에로와과한된할지다]/u.test(last) ? last + ' ' : last)
+    .replace(/-\n(?=[a-zA-Z])/gu, '-')
+    .replace(/([0-9])\n(?=[0-9])/gu, '$1')
+    .replace(/\s+/gu, ' ').trim();
+  const consume = node => {
+    if (node.type === 'content') {
+      const text = marked.get(node.id) ?? '';
+      marked.delete(node.id);
+      return text;
+    }
+    return (node.children ?? []).map(consume).join('');
+  };
+  function tableBlock(node) {
+    const lines = [];
+    function visit(group) {
+      if (group.role === 'TR') lines.push(group.children);
+      else for (const child of group.children ?? []) visit(child);
+    }
+    visit(node);
+    const headers = lines.shift();
+    if (!headers || headers.length < 2 || headers.length > 64 || headers.some(cell => cell.role !== 'TH' || cell.rowSpan > 1 || cell.colSpan > 1)) return false;
+    const keys = headers.map(h => h.structId);
+    if (new Set(keys.filter(Boolean)).size !== keys.filter(Boolean).length) return false;
+    const labels = headers.map(cell => clean(consume(cell)));
+    if (!labels.some(Boolean)) return false;
+    const rows = [labels];
+    for (const cells of lines) {
+      const row = Array(headers.length).fill('');
+      const assigned = new Set();
+      for (const [index, cell] of cells.entries()) {
+        if (!['TD', 'TH'].includes(cell.role) || cell.rowSpan > 1 || cell.colSpan > 1) return false;
+        const matches = (cell.headers ?? []).map(id => keys.indexOf(id)).filter(col => col >= 0);
+        const col = matches.length === 1 ? matches[0] : !cell.headers?.length && cells.length === keys.length ? index : -1;
+        if (col < 0 || assigned.has(col)) return false;
+        assigned.add(col);
+        row[col] = clean(consume(cell));
+      }
+      // The tree can contain the empty shells of rows on another page.
+      if (row.some(Boolean)) rows.push(row);
+    }
+    if (rows.length < 2) return false;
+    blocks.push({ kind: 'table', rows });
+    return true;
+  }
+  function walk(node) {
+    if (node.role === 'Table') return tableBlock(node);
+    const heading = /^H[1-6]?$/.test(node.role);
+    if (heading || ['P', 'LI', 'Caption', 'Code', 'Formula', 'Figure'].includes(node.role) || node.type === 'content') {
+      const text = clean(consume(node));
+      if (text) blocks.push({ kind: heading ? 'heading' : 'text', text });
+      return true;
+    }
+    return (node.children ?? []).every(walk);
+  }
+  if (!walk(tree) || !blocks.length || [...marked.values()].some(text => text.trim())) return null;
+  return blocks;
+}
+
 export async function processPdf(command, path, pageNumber) {
-  if (!['inspect', 'render'].includes(command) || typeof path !== 'string' ||
+  if (!['inspect', 'render', 'structure'].includes(command) || typeof path !== 'string' ||
       (command === 'render' && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 300))) fail('request');
   let bytes;
   try {
@@ -76,6 +157,25 @@ export async function processPdf(command, path, pageNumber) {
     if (document.numPages < 1 || document.numPages > 300) fail('pages');
     const metadata = await document.getMetadata();
     if (metadata.info?.EncryptFilterName) fail('encrypted');
+    if (command === 'structure') {
+      const result = [];
+      let size = 0;
+      for (let i = 1; i <= document.numPages; i++) {
+        const page = await document.getPage(i);
+        let blocks = null;
+        try {
+          const tree = await page.getStructTree();
+          if (tree) blocks = taggedBlocks(tree, (await page.getTextContent({ includeMarkedContent: true })).items);
+        } catch {
+          // Broken or excessively deep structure must not prevent reading the page.
+          blocks = null;
+        } finally { page.cleanup(); }
+        size += JSON.stringify(blocks).length;
+        if (size > 1800000) fail('textLimit');
+        result.push(blocks);
+      }
+      return result;
+    }
     if (command === 'render') {
       if (pageNumber > document.numPages) fail('request');
       const page = await document.getPage(pageNumber);

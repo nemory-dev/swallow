@@ -93,11 +93,10 @@ try {
   await page.getByRole('button', { name: 'Continue with ChatGPT', exact: true }).click();
   await page.getByRole('button', { name: '확인했어요', exact: true }).click();
   await page.getByRole('button', { name: '연결 패널 닫기', exact: true }).click();
-  await page.getByRole('button', { name: '짧은 예제 문서로 시작하기 →', exact: true }).click();
+  await page.getByRole('button', { name: '예제 읽어보기', exact: true }).click();
   const state = () => page.evaluate(() => window.swallow.getState());
   let current = await state(); const model = current.models.find(value => value.providerId === 'chatgpt').slug;
   await page.evaluate(model => window.swallow.study({ type: 'select-model', model }), model);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
   const id = (await state()).library.activeDocumentId;
   const before = (await state()).library.documents.find(value => value.id === id);
   await page.getByRole('button', { name: '현재 구간에 질문', exact: true }).click();

@@ -75,7 +75,8 @@ try {
   }, source);
   const initial = await page.evaluate(() => window.swallow.getState());
   const id = initial.library.activeDocumentId;
-  await page.getByRole('button', { name: ko('study.start'), exact: true }).click();
+  await page.locator('.study-original').waitFor();
+  await page.locator('.explanation-toggle').click();
   await page.getByRole('button', { name: ko('study.briefRequest'), exact: true }).click();
   await page.getByText('한국어 시험 설명.', { exact: true }).waitFor();
   await page.getByRole('button', { name: ko('study.tryQuestion'), exact: true }).click();
@@ -106,11 +107,13 @@ try {
   await languageDialog.getByRole('button', { name: en('common.close'), exact: true }).click();
   await page.getByRole('button', { name: en('study.answerFeedback'), exact: true }).click();
   await page.getByText('정오를 자동 판정하지 않습니다. 아래 원문 근거를 자신의 답변과 비교하세요.', { exact: true }).waitFor();
+  await page.locator('.study-more > summary').click();
   await page.getByRole('button', { name: en('study.saveAndNote'), exact: true }).click();
   await page.getByRole('button', { name: en('study.saveNote'), exact: true }).click();
   const note = (await page.evaluate(id => window.swallow.getStudyWorkspace(id), id)).notes[0];
   assert.equal(note.userAnswer, '사용자 답변 초안 abc'); assert.equal(note.responseLanguage, 'ko');
   await page.getByRole('button', { name: en('study.next'), exact: true }).click();
+  await page.locator('.explanation-toggle').click();
   await page.getByRole('button', { name: en('study.briefRequest'), exact: true }).click();
   await page.getByText('English fixture explanation.', { exact: true }).waitFor();
   const newSession = (await page.evaluate(id => window.swallow.getStudyWorkspace(id), id)).session;

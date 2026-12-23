@@ -3,13 +3,14 @@ import { LanguageProvider, useLanguage } from './LanguageContext.js';
 import { LanguageSettings } from './LanguageSettings.js';
 import { FolderNavigation, DocumentFolderMenu } from './FolderNavigation.js';
 import { inScope } from '../learning/folders.js';
-import type { DocumentSummary, LibraryScope } from '../shared/types.js';
+import { ReviewDialog } from './StudyReview.js';
+import type { DocumentSummary, DueReview, LibraryScope } from '../shared/types.js';
 import { useEffect, useRef, useState } from 'react';
 import { AddDocumentDialog } from './AddDocumentDialog.js';
 import { FileImportDialog } from './FileImportDialog.js';
-import { PdfReader, VisualEvidenceList } from './PdfReader.js';
-import { WorkspaceLayout, PanelDivider, type WorkspaceMode } from './WorkspaceLayout.js';
-import { AuxiliaryPanel, SourceQuestionsProvider } from './SourceQuestions.js';
+import { PdfOriginal, VisualEvidenceList } from './PdfReader.js';
+import { WorkspaceLayout, PanelDivider, useWorkspace, type WorkspaceMode } from './WorkspaceLayout.js';
+import { AuxiliaryPanel, SourceQuestionsProvider, useSourceQuestions } from './SourceQuestions.js';
 import { ReadingContent } from './ReadingContent.js';
 import { SourceTranslationPanel } from './SourceTranslationPanel.js';
 import { TranslationStatus } from './TranslationStatus.js';
@@ -17,7 +18,7 @@ import { LibraryTools } from './LibraryTools.js';
 import { UpdateSettings } from './UpdateSettings.js';
 import { saveAndInstallUpdate } from './update-install.js';
 import { UpdatePreparationContext } from './update-preparation.js';
-import { assertStudyDraftsForUpdate, clearStudyDrafts, StudyFlow } from './StudyFlow.js';
+import { assertStudyDraftsForUpdate, clearStudyDrafts, LongReadingNotes, StudyFlow } from './StudyFlow.js';
 import { ChatGPTSettings, ChatGPTWelcome, ChatGPTUsage } from './ChatGPTSettings.js';
 import { isOllamaModel, aiUnavailableReason, pdfAIBlocked, modelListed, OLLAMA_PROTOCOL_VERSIONS } from '../shared/ai.js';
 import type { AddDocumentInput, AppState, Rating, PdfImportState, ReadingUnit, ResponseLanguage, StudyDocument, SwallowBridge, TranslationScope } from '../shared/types.js';
@@ -44,16 +45,13 @@ function loadDrafts(): DraftStore {
 }
 
 const SAMPLE: AddDocumentInput = {
-  title: '작업 기억과 능동적 회상',
-  goal: '능동적 회상이 왜 학습에 도움이 되는지 내 말로 설명하기',
-  source: '# 작업 기억과 학습\n\n작업 기억은 정보를 잠시 유지하면서 처리하는 데 쓰인다. 한 번에 처리할 수 있는 정보에는 한계가 있으므로, 새로운 개념을 배울 때는 내용을 작은 단위로 나누고 이미 아는 지식과 연결하는 편이 이해에 도움이 된다.\n\n# 능동적 회상\n\n능동적 회상은 자료를 보지 않고 배운 내용을 기억에서 꺼내는 연습이다. 글을 다시 읽을 때 느끼는 익숙함만으로는 스스로 설명할 수 있는지 확인하기 어렵다. 읽기를 멈추고 핵심 내용을 자기 말로 설명하면 무엇을 알고 무엇을 놓쳤는지 드러난다.\n\n# 간격을 둔 복습\n\n한 번에 오래 반복하는 대신 시간을 두고 다시 떠올리는 연습을 할 수 있다. 기억이 흐려질 때 복습하면 약한 부분을 확인하기 쉽다. 답이 막혔다면 원문을 확인하고, 다시 숨긴 뒤 핵심을 설명해 보자. 복습 날짜와 스스로 느낀 난이도를 함께 기록하면 다음 학습을 계획하는 데 도움이 된다.',
+  sample: 'recall-v1', title: '능동적 회상', goal: '',
+  source: '글을 다시 읽으면 문장이 익숙해져 내용을 이해했다고 느끼기 쉽습니다. 책을 덮고 핵심을 내 말로 설명해 보면, 혼자서도 떠올릴 수 있는 부분과 설명이 막히는 부분이 드러납니다.',
 };
 
-// Chosen only when the user explicitly adds a sample. Existing documents are never replaced.
 const SAMPLE_EN: AddDocumentInput = {
-  title: 'Working memory and active recall',
-  goal: 'Explain in my own words why active recall helps learning',
-  source: '# Working memory and learning\n\nWorking memory briefly holds and processes information. Its capacity is limited, so breaking a new concept into smaller parts and connecting it to what you already know can help understanding.\n\n# Active recall\n\nActive recall means retrieving what you learned without looking at the material. The familiarity you feel when rereading does not show whether you can explain it yourself. Pause and explain the main idea in your own words to find what you know and what you missed.\n\n# Spaced review\n\nInstead of repeating everything at once, return to it after a delay. Review when memory starts to fade to identify weak points. If you get stuck, check the source, hide it again and explain the main idea. Record a review date and your own difficulty rating to plan your next study.',
+  sample: 'recall-v1', title: 'Active recall', goal: '',
+  source: 'Rereading makes sentences feel familiar, which can make you think you understand them. Close the book and explain the main idea in your own words. You’ll discover what you can recall and where you get stuck.',
 };
 
 function dueReviews(state: AppState): { document: StudyDocument; unit: ReadingUnit }[] {
@@ -106,6 +104,41 @@ export default function App({ bridge }: { bridge: SwallowBridge }) {
   </LanguageProvider>;
 }
 
+type LongTool = 'answer' | 'guide' | 'review';
+
+function LongReadingActions({ tool, choose, dirty, saved, disabled }: {
+  tool: LongTool | null; choose: (value: LongTool) => void; dirty: boolean; saved: boolean; disabled: boolean;
+}) {
+  const { t } = useLanguage();
+  const { openRight, mode } = useWorkspace();
+  const { setActive } = useSourceQuestions();
+  function open(value: LongTool) {
+    setActive(false);
+    openRight();
+    choose(value);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(
+      value === 'guide' ? '.guide-section h2' : '#recall-answer'
+    )?.focus());
+  }
+  // Only an explicit visit from the scheduled queue opens the answer on arrival.
+  useEffect(() => { if (tool === 'review') open('answer'); }, [tool]);
+  if (mode !== 'study') return null;
+  return <div className="study-actions long-actions">
+    <button className="secondary-button long-answer" disabled={disabled}
+      onClick={() => open('answer')}>{t(dirty ? 'read.draft' : saved ? 'read.savedAnswer' : 'study.tryQuestion')}</button>
+    <button className="text-button long-guide" disabled={disabled} onClick={() => open('guide')}>{t('read.guide')}</button>
+  </div>;
+}
+
+function BackToReading({ disabled, close }: { disabled: boolean; close: () => void }) {
+  const { t } = useLanguage();
+  const { closeRight, rightOverlay } = useWorkspace();
+  return <button className="text-button close-long-tool" disabled={disabled} onClick={() => {
+    if (rightOverlay) closeRight();
+    close();
+  }}>{t('read.toRead')}</button>;
+}
+
 function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   bridge: SwallowBridge; state: AppState | null; setState: (state: AppState) => void;
   loadError: unknown; setLoadError: (error: unknown) => void;
@@ -130,6 +163,9 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const translationLock = useRef(false);
   const updatePreparations = useRef(new Set<() => Promise<void>>());
   const [legacy, setLegacy] = useState(false);
+  const [returnToPassage, setReturnToPassage] = useState<string>();
+  useEffect(() => { if (!legacy) setReturnToPassage(undefined); }, [legacy]);
+  const [longTool, setLongTool] = useState<LongTool | null>(null);
   const [activity, setActivity] = useState<WorkspaceMode>('study');
   const pending = operationPending || flowPending;
   const pendingRef = useRef(false);
@@ -137,8 +173,9 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const [draftStore, setDraftStore] = useState(loadDrafts);
   const draftsRef = useRef(draftStore);
   const readerRef = useRef<HTMLElement>(null);
+  const [reviewItems, setReviewItems] = useState<DueReview[] | null>(null);
   const [clockTick, setClockTick] = useState(0);
-  const updateBlocked = flowPending || !!requestedTranslation || !!state?.busy || adding || importingFile || folderEditing || importState.status !== 'idle';
+  const updateBlocked = !!reviewItems || flowPending || !!requestedTranslation || !!state?.busy || adding || importingFile || folderEditing || importState.status !== 'idle';
   const updateBlockedRef = useRef(updateBlocked); updateBlockedRef.current = updateBlocked;
   async function installUpdate() {
     if (pendingRef.current || updateBlockedRef.current) throw new Error(t('errors.updateBlocked'));
@@ -147,16 +184,28 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
       await saveAndInstallUpdate(() => updateBlockedRef.current, [async () => {
         assertStudyDraftsForUpdate();
         if (draftsRef.current.error || draftsRef.current.blocked) throw new Error('임시 답안 저장소에 문제가 있습니다. 답안을 저장하고 저장 공간·권한을 확인한 뒤 업데이트해 주세요.');
-        await saveDraft();
+        await saveUnratedDraft();
         if (draftsRef.current.error) throw new Error(draftsRef.current.error);
       }, ...updatePreparations.current], () => bridge.installUpdate());
     } finally { pendingRef.current = false; setPending(false); }
   }
 
+  const now = Date.now();
+  const nextDueAt = state?.dueReviews?.reduce((soonest, item) => {
+    const time = Date.parse(item.reviewAt);
+    return time > now ? Math.min(soonest, time) : soonest;
+  }, Infinity) ?? Infinity;
   useEffect(() => {
-    const timer = window.setInterval(() => setClockTick(tick => tick + 1), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+    const refresh = () => setClockTick(tick => tick + 1);
+    // Refresh at the deadline and also handle a sleeping laptop or a clock change.
+    const delay = Math.max(1, Math.min(60_000, nextDueAt - Date.now()));
+    const timer = window.setTimeout(refresh, delay);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [nextDueAt, clockTick]);
 
   const activeDocument = state?.library.documents.find(document => document.id === state.library.activeDocumentId);
   const unit = activeDocument?.units[activeDocument.position];
@@ -171,22 +220,31 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const cachedGuide = unit && activeDocument?.guides[unit.id];
   const guide = cachedGuide?.guide;
   const feedback = !dirty ? recall?.feedback : undefined;
-  const allDue = state?.dueReviews ? state.dueReviews.filter(item => Date.parse(item.reviewAt) <= Date.now()) : state ? dueReviews(state).map(item => ({ documentId: item.document.id, unitId: item.unit.id, position: item.document.units.findIndex(unit => unit.id === item.unit.id), reviewAt: '' })) : [];
+  const allDue: DueReview[] = state?.dueReviews ? state.dueReviews.filter(item => Date.parse(item.reviewAt) <= now) : state ? dueReviews(state).map(item => ({ documentId: item.document.id, unitId: item.unit.id, position: item.document.units.findIndex(unit => unit.id === item.unit.id), reviewAt: item.document.recalls[item.unit.id]!.reviewAt! })) : [];
   const documents: DocumentSummary[] = state?.documents ?? state?.library.documents.map(doc => ({ id: doc.id, title: doc.title, unitCount: doc.units.length, readCount: doc.readUnitIds.length, recallCount: Object.values(doc.recalls).filter(record => record.answer.trim()).length, archived: false, lastUsedAt: doc.createdAt })) ?? [];
   const folders = state?.folders ?? [];
   const effectiveScope: LibraryScope = scope.kind === 'folder' && !folders.some(folder => folder.id === scope.folderId) ? { kind: 'unfiled' } : scope;
   const scopeName = effectiveScope.kind === 'all' ? t('folder.all') : effectiveScope.kind === 'unfiled' ? t('folder.unfiled') : folders.find(folder => folder.id === effectiveScope.folderId)!.name;
   const targetFolderId = effectiveScope.kind === 'folder' ? effectiveScope.folderId : null;
   const activeDocuments = documents.filter(doc => !doc.archived && inScope(doc.folderId, effectiveScope));
-  const due = allDue.filter(item => documents.some(doc => doc.id === item.documentId && inScope(doc.folderId, effectiveScope)));
+  const visibleIds = new Set(activeDocuments.map(doc => doc.id));
+  const due = allDue.filter(item => visibleIds.has(item.documentId));
+  const nextReviews = new Map<string, string>();
+  for (const item of state?.dueReviews ?? []) {
+    if (!nextReviews.has(item.documentId)) nextReviews.set(item.documentId, item.reviewAt);
+  }
+  const firstStudy = !documents.length && scope.kind === 'all';
   const openAddDocument = () => { setAddingFolderId(targetFolderId); setError(null); setAdding(true); };
   const openFileImport = () => { setError(null); setImportingFile(true); };
   const folderPending = pending || importState.status !== 'idle';
   const currentFolderId = documents.find(doc => doc.id === activeDocument?.id)?.folderId;
   const currentFolderName = folders.find(folder => folder.id === currentFolderId)?.name ?? t('folder.unfiled');
-  void clockTick;
 
-  useEffect(() => { setHiddenSource(false); readerRef.current?.scrollTo({ top: 0 }); }, [activeDocument?.id, unit?.id]);
+  useEffect(() => {
+    setHiddenSource(false);
+    readerRef.current?.scrollTo({ top: 0 });
+    setLongTool(current => current === 'review' ? current : null);
+  }, [activeDocument?.id, unit?.id]);
 
   useEffect(() => {
     if (translationSavedAt === null) return;
@@ -258,10 +316,13 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
     } catch (cause) { setError(errorMessage(cause)); }
     finally { translationLock.current = false; setRequestedTranslation(null); }
   };
-  const goToDocument = (documentId: string) => run(async () => { await saveDraft(); await bridge.study({ type: 'select-document', documentId }); setLegacy(false); });
+  // Automatic saves must not discard a rating, deadline or feedback.
+  // Keep it under its original local draft key until an explicit save.
+  const saveUnratedDraft = () => recall?.reviewAt || recall?.feedback ? Promise.resolve() : saveDraft();
+  const goToDocument = (documentId: string) => run(async () => { await saveUnratedDraft(); await bridge.study({ type: 'select-document', documentId }); setLegacy(false); });
   const goToUnit = (position: number) => {
     if (!activeDocument) return;
-    run(async () => { await saveDraft(); await bridge.study({ type: 'select-unit', documentId: activeDocument.id, position }); });
+    run(async () => { await saveUnratedDraft(); await bridge.study({ type: 'select-unit', documentId: activeDocument.id, position }); });
   };
 
   if (!state) return <main className="startup-state"><div className="wordmark">Swallow<span>{t('app.tagline')}</span></div>
@@ -293,6 +354,23 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const notice = state.notice && localizeText(state.notice);
   const currentModelGuide = !!cachedGuide && cachedGuide.model === state.library.selectedModel;
   const rated = !dirty ? recall?.rating : undefined;
+  const openReading = (item: DueReview) => run(async () => {
+    await saveUnratedDraft();
+    await bridge.controlSpeech('stop');
+    await bridge.study({ type: 'select-document', documentId: item.documentId });
+    await bridge.study({ type: 'select-unit', documentId: item.documentId, position: item.position });
+    setActivity('study');
+    setReturnToPassage(undefined);
+    setLegacy(true);
+    setLongTool('review');
+    setReviewItems(null);
+  });
+  const startReview = () => {
+    const first = due[0];
+    if (!first) return;
+    if (due.length === 1 && !first.noteId) openReading(first);
+    else setReviewItems(due);
+  };
   const rate = (rating: Rating) => {
     if (!activeDocument || !unit) return;
     run(() => bridge.study({ type: 'rate-recall', documentId: activeDocument.id, unitId: unit.id, rating }));
@@ -312,23 +390,31 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
       onCancel={translationBusy ? () => bridge.cancelRequest() : undefined} onError={cause => setError(errorMessage(cause))} />
     {(operationError || notice || draftStore.error) && <div className="notice-bar" role="alert"><div>{operationError && <p>{operationError}</p>}{notice && notice !== operationError && <p>{notice}</p>}{draftStore.error && <p>{errorMessage(new Error(draftStore.error))}</p>}</div>{error && <button className="icon-button" aria-label={t('app.closeError')} onClick={() => setError(null)}>×</button>}</div>}
 
-    <WorkspaceLayout mode={activity} onMode={setActivity} documentId={activeDocument?.id}><SourceQuestionsProvider key={activeDocument?.id ?? 'empty'} doc={activeDocument} state={state} bridge={bridge} aiAvailable={questionAvailable} onOpenSource={async note => {
-      await perform(async () => { await saveDraft(); await bridge.controlSpeech('stop'); const position = activeDocument?.units.findIndex(item => item.id === note.unitId) ?? -1; await bridge.study({ type: 'select-unit', documentId: note.documentId, position }); setHiddenSource(false); setLegacy(true); });
+    <WorkspaceLayout mode={activity} onMode={setActivity} documentId={activeDocument?.id}
+      compactReview={due.length > 0 && <button className="secondary-button compact-review"
+        disabled={pending || !!state.busy} onClick={startReview}>{t('review.count', { count: due.length })}</button>}>
+    {reviewItems && <ReviewDialog bridge={bridge} items={reviewItems} liveReviews={state.dueReviews ?? []}
+      documents={documents} openReading={openReading} onClose={() => setReviewItems(null)} />}
+    <SourceQuestionsProvider key={activeDocument?.id ?? 'empty'} doc={activeDocument} state={state} bridge={bridge} aiAvailable={questionAvailable} onOpenSource={async note => {
+      await perform(async () => { await saveUnratedDraft(); await bridge.controlSpeech('stop'); const position = activeDocument?.units.findIndex(item => item.id === note.unitId) ?? -1; await bridge.study({ type: 'select-unit', documentId: note.documentId, position }); setHiddenSource(false); setLongTool(null); setLegacy(true); });
     }}>
       <aside id="library-panel" className="library-pane" aria-label={t('library.region')}>
         <div className="library-title"><h1>{t('library.myStudy')}</h1><span>{bridge.mode === 'browser' ? `${formatNumber(documents.filter(doc => !doc.archived).length)}/20` : t('count.items', { count: documents.filter(doc => !doc.archived).length })}</span></div>
         <button className="primary-button add-button" disabled={pending || (bridge.mode === 'browser' && documents.length >= 20)} onClick={openAddDocument}>{t('document.addButton')}</button>
         {importState.status !== 'idle' && <p className="small-copy" role="status">{localizeText(importState.message)}{importState.status === 'importing' && <button className="text-button" onClick={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))}>{t('document.cancelImport')}</button>}</p>}
         <button className="import-button" disabled={pending || (bridge.mode === 'browser' && documents.length >= 20)} onClick={openFileImport}>{t('document.importFile')} <span>{bridge.mode === 'desktop' ? '.pdf · .txt · .md' : '.txt · .md'}</span></button>
-        {bridge.mode === 'desktop' && <LibraryTools key={`${effectiveScope.kind}:${targetFolderId ?? ''}`} scope={effectiveScope} scopeName={scopeName} bridge={bridge} documents={documents.filter(doc => inScope(doc.folderId, effectiveScope))} storage={state.storage} pending={pending} open={async reference => { if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveDraft(); await bridge.openEvidence(reference); setHiddenSource(false); setLegacy(true); }} archive={async () => { if (!activeDocument) throw new Error('보관할 문서를 먼저 선택하세요.'); if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveDraft(); await bridge.archiveDocument(activeDocument.id); }} />}
+        {bridge.mode === 'desktop' && <LibraryTools key={`${effectiveScope.kind}:${targetFolderId ?? ''}`} scope={effectiveScope} scopeName={scopeName} bridge={bridge} documents={documents.filter(doc => inScope(doc.folderId, effectiveScope))} storage={state.storage} pending={pending} open={async reference => { if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveUnratedDraft(); await bridge.openEvidence(reference); setHiddenSource(false); setLongTool(null); setLegacy(true); }} archive={async () => { if (!activeDocument) throw new Error('보관할 문서를 먼저 선택하세요.'); if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveUnratedDraft(); await bridge.archiveDocument(activeDocument.id); }} />}
         <FolderNavigation folders={folders} documents={documents} scope={effectiveScope} select={setScope} pending={folderPending} error={error} editingChanged={setFolderEditing} create={name => perform(async () => { const folder = await bridge.createFolder(name); setScope({ kind: 'folder', folderId: folder.id }); })} rename={(id, name) => perform(() => bridge.renameFolder(id, name))} remove={id => run(() => bridge.deleteFolder(id))} />
         <p className="library-scope">{t('library.scopeHeading', { name: scopeName })}</p>
-        <button className={`review-button ${due.length ? 'has-due' : ''}`} disabled={pending || due.length === 0} onClick={() => {
-          const review = due[0]; if (!review) return;
-          run(async () => { await saveDraft(); await bridge.study({ type: 'select-document', documentId: review.documentId }); await bridge.study({ type: 'select-unit', documentId: review.documentId, position: review.position }); });
-        }}><span>{t('library.dueToday')}</span><strong>{formatNumber(due.length)}</strong></button>
+        <button className={`review-button ${due.length ? 'has-due' : ''}`} disabled={pending || !!state.busy || due.length === 0} onClick={startReview}><span>{t('library.dueToday')}</span><strong>{formatNumber(due.length)}</strong></button>
         <nav className="document-list" aria-label={t('library.documents')}>
-          {activeDocuments.map(document => <div className="document-row" key={document.id}><button className={`document-item ${document.id === activeDocument?.id ? 'active' : ''}`} aria-current={document.id === activeDocument?.id ? 'true' : undefined} disabled={pending} onClick={() => goToDocument(document.id)}><span className="document-name">{document.title}</span><span className="document-progress">{t('library.documentProgress', { count: document.readCount, total: document.unitCount, active: document.recallCount })}</span></button><DocumentFolderMenu document={document} folders={folders} pending={folderPending} move={(id, folderId) => run(() => bridge.moveDocument(id, folderId))} /></div>)}
+          {activeDocuments.map(document => <div className="document-row" key={document.id}><button className={`document-item ${document.id === activeDocument?.id ? 'active' : ''}`} aria-current={document.id === activeDocument?.id ? 'true' : undefined} disabled={pending} onClick={() => goToDocument(document.id)}><span className="document-name">{document.title}</span>
+            {!legacy && document.studyPosition !== undefined && <span className="reading-position">{t('read.place', { index: document.studyPosition + 1, total: document.unitCount })}</span>}
+            <span className="document-progress">{legacy ? t('library.documentProgress', { count: document.readCount, total: document.unitCount, active: document.recallCount }) : t('ux.noteCount', { count: document.noteCount ?? 0 })}</span>
+            {nextReviews.has(document.id) && <span className="document-progress">{t('review.next', {
+              date: formatDate(nextReviews.get(document.id)!, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            })}</span>}
+          </button><DocumentFolderMenu document={document} folders={folders} pending={folderPending} move={(id, folderId) => run(() => bridge.moveDocument(id, folderId))} /></div>)}
           {activeDocuments.length === 0 && <p className="library-empty">{t('library.emptyScope')}<br />{t('library.emptyScopeHelp')}</p>}
         </nav>
         {activeDocument && <p className="current-document-folder">{t('library.currentFolder', { name: currentFolderName })}</p>}
@@ -345,18 +431,25 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
         }}>{t('document.delete')}</button>}</div>
       </aside><PanelDivider side="left" />
 
-      {activeDocument && unit ? !legacy ? <StudyFlow key={activeDocument.id} scope={effectiveScope} scopeName={scopeName} bridge={bridge} doc={activeDocument} state={state} translation={translation} pending={operationPending} aiAvailable={aiAvailable} aiDisabledReason={aiDisabledReason} onConnect={() => setAccountOpen(true)} onBusyChange={busy => { pendingRef.current = busy; setFlowPending(busy); }} onLegacy={async reference => { await bridge.controlSpeech('stop'); if (reference) await bridge.openEvidence(reference); setHiddenSource(false); setLegacy(true); }} /> : <>
+      {activeDocument && unit ? !legacy ? <StudyFlow key={activeDocument.id} resumeReading={returnToPassage === activeDocument.id} onImport={openAddDocument} scope={effectiveScope} scopeName={scopeName} bridge={bridge} doc={activeDocument} state={state} translation={translation} pending={operationPending} aiAvailable={aiAvailable} aiDisabledReason={aiDisabledReason} onConnect={() => setAccountOpen(true)} onBusyChange={busy => { pendingRef.current = busy; setFlowPending(busy); }} onLegacy={async (reference, reading) => {
+        await bridge.controlSpeech('stop');
+        if (reference) await bridge.openEvidence(reference);
+        setReturnToPassage(reading ? activeDocument.id : undefined);
+        setHiddenSource(false); setLongTool(null); setLegacy(true); }} /> : <>
         <main className="reading-pane" ref={readerRef} aria-label={t('study.readingRegion')}>
-          <div className="reading-topline"><div className="reading-mode"><span>{t('study.legacy')}</span><button className="secondary-button reading-mode-button" disabled={pending || !!state.busy} onClick={() => run(async () => { await saveDraft(); await bridge.controlSpeech('stop'); setLegacy(false); })}>{t('study.together')}</button></div><span>{activeDocument.position + 1} / {activeDocument.units.length}</span></div>
+          <div className="reading-topline"><div className="reading-mode"><button className="secondary-button reading-mode-button" disabled={pending || !!state.busy} onClick={() => run(async () => { await bridge.controlSpeech('stop'); setLongTool(null); setLegacy(false); })}>{t('study.together')}</button>
+            <strong aria-current="true">{t('study.legacy')}</strong></div><span>{activeDocument.position + 1} / {activeDocument.units.length}</span></div>
           <h2 className="document-heading" lang="">{activeDocument.title}</h2>
           {activeDocument.sourceUrl && <p className="source-url" title={activeDocument.sourceUrl}>{t('common.sourceLabel', { name: activeDocument.sourceUrl })}</p>}
           {activeDocument.goal && <p className="learning-goal"><span>{t('document.goal')}</span>{activeDocument.goal}</p>}
+          <details className="long-history"><summary>{t('read.history')}</summary>
           <div className="reading-progress"><span style={{ width: `${100 * activeDocument.readUnitIds.length / activeDocument.units.length}%` }} /></div>
-          <div className="progress-copy"><span>{t('reading.read')} {activeDocument.readUnitIds.length}/{activeDocument.units.length}</span><span>{t('reading.progressHelp')}</span></div>
+          <div className="progress-copy"><span>{t('reading.read')} {activeDocument.readUnitIds.length}/{activeDocument.units.length}</span><span>{t('reading.progressHelp')}</span></div></details>
           {activeDocument.webBlocks?.some(block => block.kind === 'rich') && <p className="source-capture-help">{t('ux.captureHelp')}</p>}
           <div className="source-heading"><h3>{unit.section || t('study.readingPassage', { index: activeDocument.position + 1 })}</h3><button className="text-button" aria-pressed={hiddenSource} onClick={() => setHiddenSource(hidden => !hidden)}>{hiddenSource ? t('reading.showAgain') : t('reading.hideRecall')}</button></div>
-          {hiddenSource ? <div className="hidden-source"><span className="hidden-source-symbol">◌</span><h3>{t('reading.recallTime')}</h3><p>{t('reading.recallHelp')}<br />{t('reading.recallRetryHelp')}</p><button className="secondary-button" onClick={() => setHiddenSource(false)}>{t('reading.checkSource')}</button></div> : <>{activeDocument.pdf && <PdfReader key={`pdf:${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} requestedPage={pdfPageRequest} pending={pending} />}<ReadingContent key={`${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} pending={pending} onRead={() => perform(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))} onRecall={() => setHiddenSource(true)} /></>}
+          {hiddenSource ? <div className="hidden-source"><span className="hidden-source-symbol">◌</span><h3>{t('reading.recallTime')}</h3><p>{t('reading.recallHelp')}<br />{t('reading.recallRetryHelp')}</p><button className="secondary-button" onClick={() => setHiddenSource(false)}>{t('reading.checkSource')}</button></div> : <>{activeDocument.pdf && <PdfOriginal key={`pdf:${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} requestedPage={pdfPageRequest} pending={pending} />}<ReadingContent key={`${activeDocument.id}:${unit.id}`} bridge={bridge} doc={activeDocument} unit={unit} pending={pending} onRead={() => perform(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))} onRecall={() => setHiddenSource(true)} /></>}
 
+          <LongReadingActions tool={longTool} choose={setLongTool} dirty={dirty} saved={!!recall?.answer.trim()} disabled={pending || !!state.busy} />
           <footer className="reading-footer"><div className="reading-status">{activeDocument.readUnitIds.includes(unit.id) ? <span>{t('reading.readDone')}</span> : <button className="secondary-button" disabled={pending} onClick={() => run(() => bridge.study({ type: 'mark-read', documentId: activeDocument.id, unitId: unit.id }))}>{t('reading.markRead')}</button>}</div><div className="reading-pagination"><button className="text-button" disabled={pending || activeDocument.position === 0} onClick={() => goToUnit(activeDocument.position - 1)}>{t('reading.previous')}</button><button className="primary-button" disabled={pending || activeDocument.position === activeDocument.units.length - 1} onClick={() => goToUnit(activeDocument.position + 1)}>{t('reading.next')}</button></div></footer>
           <p className="footer-note">{t('reading.navigationHelp')}</p>
         </main>
@@ -365,35 +458,73 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
 
 
           {state.busy && state.busy.kind !== 'translation' && !activeBusy && <div className="other-request">{t('reading.otherRequest', { kind: state.busy.kind === 'question' ? t('ux.questionRequest') : state.busy.kind === 'guide' ? t('model.guide') : t('model.feedback') })}<button className="text-button" onClick={() => { void bridge.cancelRequest().catch(cause => setError(errorMessage(cause))); }}>{t('study.cancelRequest')}</button></div>}
-          <section className="guide-section">{activeDocument.pdf && <p className="small-copy">{t('study.pdfUnsupported')}</p>}<div className="section-heading"><h2><span>01</span> {t('reading.understand')}</h2><button className="text-button" disabled={!aiAvailable || !!state.busy || pending} onClick={() => launch(() => bridge.requestGuide(activeDocument.id, unit.id))}>{currentModelGuide ? t('study.recheckGuide') : guide ? t('model.guideSelected') : t('model.getGuide')}</button></div>
+          {!longTool && <>
+            <LongReadingNotes key={activeDocument.id} doc={activeDocument} state={state} bridge={bridge}
+              count={documents.find(doc => doc.id === activeDocument.id)?.noteCount ?? 0}
+              disabled={pending || !!state.busy} open={reference => run(async () => {
+                await bridge.controlSpeech('stop');
+                await bridge.openEvidence(reference);
+                setHiddenSource(false);
+              })} />
+            <p className="small-copy">{t('study.tagline')}</p>
+          </>}
+          {longTool && <BackToReading disabled={!!state.busy || pending} close={() => {
+            setLongTool(null); setHiddenSource(false);
+            requestAnimationFrame(() => readerRef.current?.querySelector<HTMLButtonElement>(longTool === 'guide' ? '.long-guide' : '.long-answer')?.focus());
+          }} />}
+          {longTool === 'guide' && <section className="guide-section">{!guide && aiDisabledReason && <p className="small-copy">{aiDisabledReason}</p>}{activeDocument.pdf && <p className="small-copy">{t('study.pdfUnsupported')}</p>}<div className="section-heading"><h2 tabIndex={-1}>{t('reading.understand')}</h2><button className="text-button" disabled={!aiAvailable || !!state.busy || pending} onClick={() => launch(() => bridge.requestGuide(activeDocument.id, unit.id))}>{currentModelGuide ? t('study.recheckGuide') : guide ? t('model.guideSelected') : t('model.getGuide')}</button></div>
             {activeBusy?.kind === 'guide' ? <div className="request-progress" role="status"><span className="loading-dot" /><strong>{t('model.generatingGuide')}</strong><p>{state.streamText ? t('study.received', { count: state.streamText.length }) : isOllamaModel(state.library.selectedModel) ? t('model.localWaiting') : t('model.waiting')}</p><button className="text-button" disabled={pending} onClick={() => run(() => bridge.cancelRequest())}>{t('model.cancelGeneration')}</button></div> : hiddenSource && guide ? <div className="guide-empty"><p>{t('reading.guideHidden')}</p><button className="text-button" onClick={() => setHiddenSource(false)}>{t('reading.showGuideSource')}</button></div> : guide ? <div className="guide-content"><p className="guide-overview" lang={guide.identity?.responseLanguage ?? 'ko'}>{guide.overview}</p><div className="key-points">{guide.keyPoints.map((point, index) => <div className="key-point" key={`${index}:${point.title}`}><h3>{point.title}</h3><p lang={guide.identity?.responseLanguage ?? 'ko'}>{point.explanation}</p>{point.quote && <blockquote lang="">{point.quote}</blockquote>}</div>)}</div><VisualEvidenceList responseLanguage={guide.identity?.responseLanguage ?? 'ko'} evidence={guide.visualEvidence} onPage={showPdfPage} /><p className="ai-source-note">{t('reading.checkGuide')}</p></div> : <div className="guide-empty"><p>{t('reading.readFirst')}</p><p>{t('reading.guideHelp')}</p></div>}
-          </section>
+          </section>}
 
-          <section className="recall-section"><div className="section-heading"><h2><span>02</span> {t('reading.recall')}</h2><button className="text-button" aria-pressed={hiddenSource} onClick={() => setHiddenSource(hidden => !hidden)}>{hiddenSource ? t('study.showSource') : t('study.hideSource')}</button></div>
+          {longTool === 'answer' && <><section className="recall-section"><div className="section-heading"><h2>{t('reading.recall')}</h2><button className="text-button" aria-pressed={hiddenSource} onClick={() => setHiddenSource(hidden => !hidden)}>{hiddenSource ? t('study.showSource') : t('study.hideSource')}</button></div>
             <p className="recall-question" lang={guide?.identity?.responseLanguage ?? 'ko'}>{guide?.question ?? createTranslator('ko')('reading.defaultQuestion')}</p>
             <label className="sr-only" htmlFor="recall-answer">{t('study.recallAnswer')}</label><textarea lang="" id="recall-answer" className="recall-input" value={answer} maxLength={10_000} disabled={pending || activeBusy?.kind === 'feedback'} onChange={event => editAnswer(event.target.value)} placeholder={t('reading.answerPlaceholder')} />
             <div className="answer-status"><span>{dirty ? t('reading.editing') : recall ? t('reading.saved') : t('reading.offlineAnswer')}</span><span>{t('count.characters', { count: answer.length })}</span></div>
+            {dirty && recall?.reviewAt && <p className="small-copy">{t('read.resetWarning')}</p>}
             <div className="recall-actions"><button className="secondary-button" disabled={pending || !dirty || !!activeBusy} onClick={() => run(saveDraft)}>{t('reading.saveAnswer')}</button><button className="primary-button" disabled={pending || !answer.trim() || !aiAvailable || !!state.busy} onClick={() => run(async () => { await saveDraft(); launch(() => bridge.requestFeedback(activeDocument.id, unit.id)); })}>{t('reading.feedback')}</button></div>
             {dirty && recall?.feedback && <p className="small-copy">{t('reading.changedAnswer')}</p>}
             {activeBusy?.kind === 'feedback' ? <div className="request-progress" role="status"><span className="loading-dot" /><strong>{t('model.checkingAnswer')}</strong><p>{state.streamText ? t('study.received', { count: state.streamText.length }) : isOllamaModel(state.library.selectedModel) ? t('model.localWaiting') : t('model.waiting')}</p><button className="text-button" disabled={pending} onClick={() => run(() => bridge.cancelRequest())}>{t('model.cancelGeneration')}</button></div> : feedback && <div className="feedback-content"><h3>{t('reading.answerFeedback')}</h3><p lang={feedback.identity?.responseLanguage ?? 'ko'}>{feedback.assessment}</p>{feedback.missingPoints.length > 0 && <><h4>{t('reading.recheck')}</h4><ul>{feedback.missingPoints.map((point, index) => <li lang={feedback.identity?.responseLanguage ?? 'ko'} key={index}>{point}</li>)}</ul></>}<p className="feedback-next" lang={feedback.identity?.responseLanguage ?? 'ko'}>{feedback.nextStep}</p><VisualEvidenceList responseLanguage={feedback.identity?.responseLanguage ?? 'ko'} evidence={feedback.visualEvidence} onPage={showPdfPage} /></div>}
           </section>
 
-          <section className="rating-section"><div className="section-heading"><h2><span>03</span> {t('reading.scheduleReview')}</h2></div><p className="small-copy">{t('reading.reviewHelp')}</p><div className="rating-buttons">{([{ rating: 'again', label: t('review.again'), detail: t('review.afterDays', { count: 1 }) }, { rating: 'hard', label: t('review.hard'), detail: t('review.afterDays', { count: 3 }) }, { rating: 'good', label: t('review.good'), detail: t('review.afterDays', { count: 7 }) }] as const).map(option => <button key={option.rating} className={rated === option.rating ? 'selected' : ''} aria-pressed={rated === option.rating} disabled={pending || dirty || !recall?.answer.trim() || !!state.busy} onClick={() => rate(option.rating)}><strong>{option.label}</strong><span>{option.detail}</span></button>)}</div>{recall?.reviewAt && !dirty && <p className="next-review">{t('review.next', { date: formatDate(recall.reviewAt, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}</p>}</section>
+          {!dirty && !!recall?.answer.trim() && <section className="rating-section"><div className="section-heading"><h2>{t('reading.scheduleReview')}</h2></div><p className="small-copy">{t('reading.reviewHelp')}</p><div className="rating-buttons">{([{ rating: 'again', label: t('review.again'), detail: t('review.afterDays', { count: 1 }) }, { rating: 'hard', label: t('review.hard'), detail: t('review.afterDays', { count: 3 }) }, { rating: 'good', label: t('review.good'), detail: t('review.afterDays', { count: 7 }) }] as const).map(option => <button key={option.rating} className={rated === option.rating ? 'selected' : ''} aria-pressed={rated === option.rating} disabled={pending || dirty || !recall?.answer.trim() || !!state.busy} onClick={() => rate(option.rating)}><strong>{option.label}</strong><span>{option.detail}</span></button>)}</div>{recall?.reviewAt && !dirty && <p className="next-review">{t('review.next', { date: formatDate(recall.reviewAt, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}</p>}</section>}
+          </>}
         </div></AuxiliaryPanel>
-      </> : <main className="empty-workspace"><div className="empty-illustration" aria-hidden="true"><span className="paper-line" /><span className="paper-line" /><span className="paper-line short" /><span className="paper-mark">↗</span></div><p className="eyebrow">{t('study.first')}</p><h2>{t('study.emptyTitle')}</h2><p className="empty-copy">{t('study.emptyIntro')}<br />{t('study.emptyFinish')}</p><div className="empty-actions"><button className="primary-button" disabled={pending} onClick={openAddDocument}>{t('study.importSource')}</button><button className="secondary-button" disabled={pending} onClick={openFileImport}>{bridge.mode === 'desktop' ? t('study.importFiles') : t('study.importText')}</button></div><button className="text-button sample-button" disabled={pending} onClick={() => run(() => bridge.addDocument({ ...(uiLocale === 'en' ? SAMPLE_EN : SAMPLE), folderId: targetFolderId }))}>{t('study.sampleButton')}</button><p className="empty-footnote">{t('study.storageHelp')}<br />{t('study.connectLater')}</p></main>}
+      </> : <main className="empty-workspace"><div className="empty-illustration" aria-hidden="true"><span className="paper-line" /><span className="paper-line" /><span className="paper-line short" /><span className="paper-mark">↗</span></div>
+        {firstStudy && <>
+          <p className="eyebrow">{t('study.first')}</p>
+          <h2>{t('study.emptyTitle')}</h2>
+          <p className="empty-copy">{t('study.emptyIntro')}<br />{t('study.emptyFinish')}</p>
+          <div className="empty-actions">
+            <button className="primary-button" disabled={pending} onClick={() => run(async () => {
+              setActivity('study');
+              setLegacy(false);
+              await bridge.addDocument(uiLocale === 'en' ? SAMPLE_EN : SAMPLE);
+            })}>{t('study.sampleButton')}</button>
+            <button className="secondary-button" disabled={pending} onClick={openAddDocument}>{t('ux.import')}</button>
+          </div>
+        </>}
+        {!firstStudy && <div className="empty-actions">
+          <button className="secondary-button" disabled={pending} onClick={openAddDocument}>{t('study.importSource')}</button>
+          <button className="secondary-button" disabled={pending} onClick={openFileImport}>{bridge.mode === 'desktop' ? t('study.importFiles') : t('study.importText')}</button>
+        </div>}
+        <p className="empty-footnote">{firstStudy ? t('ux.firstHelp') : t('study.storageHelp')}</p>
+      </main>}
     </SourceQuestionsProvider></WorkspaceLayout>
     {importingFile && <FileImportDialog folders={folders} initialFolderId={targetFolderId} mode={bridge.mode} pending={pending} importState={importState} error={error} onClose={() => setImportingFile(false)} onCancelImport={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))} onImport={async folderId => {
       const success = await perform(async () => {
-        await saveDraft();
+        await saveUnratedDraft();
         await bridge.importDocument(folderId);
         const next = await bridge.getState();
-        if (next.library.activeDocumentId !== state.library.activeDocumentId) setScope(folderId ? { kind: 'folder', folderId } : { kind: 'unfiled' });
+        if (next.library.activeDocumentId !== state.library.activeDocumentId) {
+          setScope(folderId ? { kind: 'folder', folderId } : { kind: 'unfiled' });
+          setAdding(false); setLegacy(false); setActivity('study');
+        }
       });
       if (success) setImportingFile(false);
     }} />}
-    {adding && <AddDocumentDialog folderName={addingFolderId ? folders.find(folder => folder.id === addingFolderId)?.name ?? t('folder.deleted') : t('folder.unfiled')} bridge={bridge} pending={pending} error={error} onClose={() => setAdding(false)} onAdd={async input => {
-      const success = await perform(async () => { await saveDraft(); await bridge.addDocument({ ...input, folderId: addingFolderId }); });
-      if (success) { setAdding(false); setLegacy(false); }
+    {adding && <AddDocumentDialog onFile={openFileImport} folderName={addingFolderId ? folders.find(folder => folder.id === addingFolderId)?.name ?? t('folder.deleted') : t('folder.unfiled')} bridge={bridge} pending={pending} error={error} onClose={() => setAdding(false)} onAdd={async input => {
+      const success = await perform(async () => { await saveUnratedDraft(); await bridge.addDocument({ ...input, folderId: addingFolderId }); });
+      if (success) { setAdding(false); setLegacy(false); setActivity('study'); }
       return success;
     }} />}
   </div></UpdatePreparationContext.Provider>;

@@ -75,7 +75,7 @@ try {
   await launch();
   assert.equal(await page.locator('.source-translation:visible').count(), 0);
   assert.equal(await page.locator('#model-select:visible').count(), 0);
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  await page.locator('.study-original').waitFor();
   await snapshot('study-before-feedback');
   // Native Tab/Enter activation: do not synthesize a DOM selection for this path.
   const sourceRoot = page.locator('.study-original .study-source');
@@ -99,9 +99,9 @@ try {
   assert.equal(requests.find(request => request.payload.sourceQuestion).payload.source, sourceText);
   assert.equal((await state()).library.documents.find(doc => doc.id === study.id).questionNotes?.length ?? 0, 0);
   await snapshot('keyboard-question');
-  await page.getByRole('button', { name: '한 가지 질문에 답해보기 →', exact: true }).click();
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
   await page.locator('.study-answer').fill('작은 단위로 읽고 내용을 직접 떠올리며 학습합니다.');
-  await page.getByRole('button', { name: '답변 저장하고 피드백 받기', exact: true }).click();
+  await page.getByRole('button', { name: 'AI 피드백 받기', exact: true }).click();
   await page.locator('.study-turn .feedback-content').waitFor();
   const before = await workspace(); assert.ok(before.session.answerFeedback);
   await snapshot('feedback-direct-next');
@@ -110,8 +110,8 @@ try {
   await page.getByRole('button', { name: '번역', exact: true }).first().click();
   await page.locator('.source-translation:visible .translation-controls button').first().click();
   await page.waitForFunction(() => window.swallow.getState().then(value => value.busy?.translationScope === 'passage'));
-  await page.getByRole('button', { name: '학습', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: '기록 저장하고 다음 구간 →', exact: true }).isDisabled(), true);
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: '요점노트에 저장하고 다음으로', exact: true }).isDisabled(), true);
   assert.deepEqual(await workspace(), before);
   await page.evaluate(() => window.swallow.cancelRequest());
   await page.waitForFunction(() => window.swallow.getState().then(value => !value.busy));
@@ -119,9 +119,9 @@ try {
   await page.getByRole('button', { name: '전체 자료 초안 만들기', exact: true }).click();
   await page.waitForFunction(() => window.swallow.getState().then(value => value.busy?.translationScope === 'document'));
   const translating = (await state()).busy;
-  await page.getByRole('button', { name: '학습', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: '기록 저장하고 다음 구간 →', exact: true }).isEnabled(), true);
-  await page.getByRole('button', { name: '기록 저장하고 다음 구간 →', exact: true }).click();
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: '요점노트에 저장하고 다음으로', exact: true }).isEnabled(), true);
+  await page.getByRole('button', { name: '요점노트에 저장하고 다음으로', exact: true }).click();
   await page.waitForFunction(async id => (await window.swallow.getStudyWorkspace(id)).session.step === 'explain', study.id);
   const after = await workspace(); assert.equal(after.notes.length, 1); assert.deepEqual(after.notes[0].answerFeedback, before.session.answerFeedback); assert.equal(after.notes[0].userAnswer, before.session.answer);
   assert.notEqual(after.session.passageIndex, before.session.passageIndex);
@@ -168,7 +168,7 @@ try {
   await page.locator('.source-translation:visible').waitFor();
   assert.equal(await page.locator('.study-answer:visible').count(), 0);
   await snapshot('translation-mode');
-  await page.getByRole('button', { name: '학습', exact: true }).click();
+  await page.getByRole('button', { name: '읽기', exact: true }).click();
   const divider = page.getByRole('separator', { name: '자료 목록 너비 조절', exact: true });
   await divider.focus(); await divider.press('ArrowRight'); assert.equal(await divider.getAttribute('aria-valuenow'), '240');
   const box = await divider.boundingBox(); await page.mouse.move(box.x + 3, box.y + 100); await page.mouse.down(); await page.mouse.move(box.x + 83, box.y + 100); await page.mouse.up();
@@ -202,7 +202,7 @@ try {
   assert.equal(await divider.getAttribute('aria-valuenow'), '320');
   if (rich) {
     await page.evaluate(id => window.swallow.study({ type: 'select-document', documentId: id }), rich.id);
-    await page.getByRole('button', { name: '자유 읽기', exact: true }).click();
+    await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
     await page.getByRole('button', { name: '보조 패널', exact: true }).click();
     const findTag = (tree, tag) => typeof tree !== 'string' && (tree.tag === tag || tree.children.some(child => findTag(child, tag)));
     for (const [kind, predicate] of [['text', b => b.kind === 'rich' && b.tree.tag === 'p'], ['code', b => b.kind === 'rich' && findTag(b.tree, 'pre')], ['table', b => b.kind === 'rich' && findTag(b.tree, 'table')], ['image', b => b.kind === 'rich' && findTag(b.tree, 'img')]]) {
@@ -218,8 +218,8 @@ try {
     assert.equal(loaded.source, rich.source); assert.deepEqual(loaded.webBlocks, rich.webBlocks); assert.deepEqual(loaded.units, rich.units); assert.deepEqual(loaded.translations, rich.translations);
   }
   await page.evaluate(id => window.swallow.study({ type: 'select-document', documentId: id }), pdf.id);
-  if (await page.getByRole('button', { name: '같이 공부하기', exact: true }).count()) await page.getByRole('button', { name: '같이 공부하기', exact: true }).click();
-  await page.getByRole('button', { name: '공부 시작', exact: true }).click();
+  if (await page.getByRole('button', { name: '한 부분씩 읽기', exact: true }).count()) await page.getByRole('button', { name: '한 부분씩 읽기', exact: true }).click();
+  await page.locator('.study-original').waitFor();
   await selectSource(); await question.fill('이 부분을 설명해 주세요.');
   assert.equal(await page.getByRole('button', { name: '질문 보내기', exact: true }).isEnabled(), true);
   await page.getByRole('button', { name: '질문 보내기', exact: true }).click(); await page.locator('.question-result').waitFor();
