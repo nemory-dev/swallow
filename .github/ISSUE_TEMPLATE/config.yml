@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Private security report / 비공개 보안 신고"
+    url: "https://github.com/nemory-dev/swallow/blob/main/SECURITY.md"
+    about: "Do not post vulnerabilities publicly; see the Korean/English reporting guide. / 한·영 보안 안내를 확인하고 이메일로 신고하세요."

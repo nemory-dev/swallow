@@ -25,6 +25,34 @@ async function fixture() {
   return root;
 }
 describe('검토된 공개 소스 검사와 내보내기', () => {
+  it('한영 공개 문서와 기여 양식만 내보내고 로컬 목차·계획·미승인 양식은 제외한다', async () => {
+    const { preparePublicSource } = await import('../scripts/prepare-public-source.mjs');
+    const root = await fixture();
+    const publicDocs = [
+      'README.en.md', 'CONTRIBUTING.en.md', 'SECURITY.en.md', 'PRIVACY.en.md',
+      'CHANGELOG.md', 'CHANGELOG.en.md', 'CODE_OF_CONDUCT.md',
+      'docs/index.md', 'docs/en/index.md', 'docs/chatgpt-beta.md', 'docs/en/chatgpt-beta.md',
+      'docs/windows-preview.md', 'docs/en/windows-preview.md',
+      '.github/ISSUE_TEMPLATE/bug_report.md', '.github/ISSUE_TEMPLATE/feature_request.md',
+      '.github/ISSUE_TEMPLATE/config.yml', '.github/pull_request_template.md',
+    ];
+    const privateDocs = ['docs/README.md', 'docs/superpowers/plan.md', 'docs/en/internal.md', '.github/ISSUE_TEMPLATE/internal.yml'];
+    for (const path of ['docs/en', 'docs/superpowers', '.github/ISSUE_TEMPLATE']) await mkdir(join(root, path), { recursive: true });
+    for (const path of publicDocs) await writeFile(join(root, path), path.endsWith('.yml') ? 'blank_issues_enabled: true\n' : '# Public guide\n');
+    for (const path of privateDocs) await writeFile(join(root, path), 'PRIVATE_DATA');
+    await writeFile(join(root, 'README.md'), '[English](README.en.md) · [Docs](docs/index.md)\n');
+    await writeFile(join(root, 'docs/en/index.md'), '[Contributing](../../CONTRIBUTING.en.md)\n');
+    const result = await preparePublicSource(root);
+    expect(result.status).toBe('prepared');
+    const manifest = JSON.parse(await readFile(result.manifest, 'utf8'));
+    const exported = manifest.files.map(file => file.path);
+    expect(exported).toEqual(expect.arrayContaining(publicDocs));
+    for (const path of publicDocs) expect(await readFile(join(result.directory, path), 'utf8')).toBe(await readFile(join(root, path), 'utf8'));
+    for (const path of privateDocs) {
+      expect(exported).not.toContain(path);
+      await expect(readFile(join(result.directory, path))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  });
   it('Windows helper·안내·workflow만 추가 공개하고 내부 docs는 제외한다', async () => {
     const { inspectPublicSource } = await import('../scripts/prepare-public-source.mjs');
     const root = await fixture();

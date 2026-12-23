@@ -8,3 +8,15 @@ vendor/siwc/packages/*/dist/
 coverage/
 *.log
 artifacts/
+
+# Local ctx-kit configuration and private project context
+/.ctx-local/
+/ctx.sh
+/ctx.config.json
+/AGENTS.md
+/CLAUDE.md
+
+# Internal plans and notes that link to private context
+/docs/README.md
+/docs/superpowers/
+/docs/release/

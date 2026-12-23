@@ -1,6 +1,8 @@
 # Windows x64 베타 실행 안내
 
-**[Windows ChatGPT 베타 다운로드](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)** · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
+한국어 · [English](en/windows-preview.md) · [문서 목차](index.md)
+
+**[Windows 베타 ZIP 다운로드](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
 
 이 문서는 앱 버전 `0.1.4-beta.1`의 Windows x64 ZIP 베타 실행 절차입니다. 학습 화면·번역·공유 응답·질문 노트와 선택적 외부 검색, ChatGPT 공식 구독 연결을 포함하며 파일명에는 기존 패키징 표기인 `trial-unsigned`가 남아 있습니다. 정확한 소스 commit은 릴리스의 `BUILD-INFO.json`, Windows CI 및 합성 인증 시험 범위는 `VERIFICATION-Windows-ko.md`를 확인하세요. **이 버전의 실제 Windows PC·ChatGPT 계정 로그인·스피커/헤드폰 청취는 미확인**입니다. 이전 `0.1.0`의 Windows 25H2 장비 결과를 새 버전의 통과로 계산하지 않습니다. 다른 장비·배율·회사 실행 정책까지 보장하지 않습니다.
 
@@ -13,7 +15,7 @@
 
 ## 파일 확인과 실행
 
-1. [공개 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)의 **Assets**에서 `Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip`, `SHA256SUMS`, `BUILD-INFO.json`을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
+1. 공식 [`Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip), [`SHA256SUMS`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS), [`BUILD-INFO.json`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/BUILD-INFO.json)을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
 2. PowerShell에서 파일명이 일치하는지 확인하고 다음 명령으로 해시를 구합니다. `SHA256SUMS`의 같은 파일명 행과 모든 문자가 같아야 합니다.
 
    ```powershell
@@ -82,9 +84,9 @@ Windows의 로컬 System.Speech/SAPI5 음성만 사용합니다. 인터넷 음�
 
 ## 개발자 패키징과 검증
 
-Windows x64 / Node 24에서 저장소의 고정 의존성을 설치한 뒤 실행합니다. 빌드 중 npm/Electron·원문 라이선스를 받는 네트워크 사용은 설치본의 실행 중 동작과 별개입니다.
+Windows x64 / Node 24.22.1 이상(25 미만)에서 저장소의 고정 의존성을 설치한 뒤 실행합니다. 빌드 중 npm/Electron·원문 라이선스를 받는 네트워크 사용은 설치본의 실행 중 동작과 별개입니다.
 
-네이티브 고지는 정확한 Windows canvas SBOM과 Tesseract core 소스의 고정 revision에 맞춰 준비합니다. Skia·FreeType·HarfBuzz·이미지 라이브러리·Tesseract·Leptonica 및 SBOM의 Rust 구성요소 원문을 고정 URL/체크섬으로 검증해 `resources\licenses\native`에 보존합니다. 원문을 받을 수 없거나 해시가 다르면 패키징은 중단됩니다. Rust 원본 archive는 빌드 중 고지만 읽고 폐기하며 설치본에 소스 archive를 넣지 않습니다. `inventory.json`은 확보한 원문과 출처의 기록이며 법적 검토 완료를 뜻하지 않습니다. SBOM에는 빌드 의존성·다른 플랫폼 대안이 함께 기록될 수 있어 실제 링크 범위와 파일별 추가 고지는 일반 공개 전에 별도로 확인해야 합니다.
+네이티브 고지는 정확한 Windows canvas SBOM과 Tesseract core 소스의 고정 revision에 맞춰 준비합니다. Skia·FreeType·HarfBuzz·이미지 라이브러리·Tesseract·Leptonica 및 SBOM의 Rust 구성요소 원문을 고정 URL/체크섬으로 검증해 `resources\licenses\native`에 보존합니다. 원문을 받을 수 없거나 해시가 다르면 패키징은 중단됩니다. Rust 원본 archive는 빌드 중 고지만 읽고 폐기하며 설치본에 소스 archive를 넣지 않습니다. `inventory.json`은 확보한 원문과 출처의 기록이며 법적 검토 완료를 뜻하지 않습니다. SBOM에는 빌드 의존성·다른 플랫폼 대안이 함께 기록될 수 있어 실제 링크 범위와 파일별 추가 고지는 각 배포 후보에서 별도로 확인해야 합니다.
 
 ```powershell
 npm ci

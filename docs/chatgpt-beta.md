@@ -1,10 +1,12 @@
 # ChatGPT 구독 연결 베타
 
+한국어 · [English](en/chatgpt-beta.md) · [문서 목차](index.md)
+
 대상 버전 기준일: 2026-12-02. 대상: [Mac `v0.1.4-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)·[Windows `v0.1.4-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)(앱 내부 버전 모두 `0.1.4-beta.1`)와 해당 소스. 이전 공개 `0.1.0` 계열 설치본에는 이 기능이 없습니다. 두 플랫폼의 사용자용 배포 단계 명칭은 **베타**이며 서명·공증·지원 기기 확대를 의미하지 않습니다.
 
 ## 이번 버전의 연결 범위
 
-| 제공자 | 공식 문서 확인 결과 | 이번 구현 |
+| 제공자 | 이번 구현에서 확인한 공식 근거 | 이번 구현 |
 | --- | --- | --- |
 | ChatGPT | 무료 오픈소스·로컬 앱용 공식 OAuth와 구독 추론 경로 제공 | 공식 브라우저 로그인 → Swallow 안에서 자동 요청·결과 저장 |
 | Gemini | Gemini CLI의 제공자 인증 토큰을 제3자 앱에서 재사용하는 방식은 제한 | 제외 |
@@ -14,7 +16,7 @@ Gemini·Claude에 요청문을 복사하고 사용자가 공식 웹앱에서 직
 
 ## 연결과 사용
 
-1. [Windows 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)의 ZIP 또는 [Mac 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)의 DMG를 설치해 엽니다. 소스 실행에는 [README의 개발 환경](../README.md#소스로-실행하기--개발자용)이 필요합니다.
+1. [Windows 설치 안내](windows-preview.md#파일-확인과-실행) 또는 [Mac 설치 안내](../README.md#mac-dmg로-설치하기)에 따라 Swallow를 다운로드하고 설치한 뒤 엽니다. 소스 실행에는 [README의 개발 환경](../README.md#소스로-실행하기--개발자용)이 필요합니다.
 2. 상단 **AI 연결 → ChatGPT 구독 연결 · 베타**에서 외부 전송·사용량·저장·계정 제한 안내를 읽고 동의합니다.
 3. **Continue with ChatGPT**를 누릅니다. 기본 브라우저의 OpenAI 페이지에서 본인이 로그인하고 구독 사용을 허용합니다. 브라우저에서 동의를 거절하거나 앱의 **로그인 취소**를 누를 수 있습니다.
 4. 처음 연결하면 구독 사용 안내가 표시됩니다. 상단 **AI 연결**에서 `· ChatGPT` 모델을 직접 선택한 뒤 설명·피드백·번역 초안을 요청합니다. 사용 가능한 모델은 계정별 공식 목록에서 가져옵니다.
@@ -49,7 +51,7 @@ Gemini·Claude에 요청문을 복사하고 사용자가 공식 웹앱에서 직
 
 이번 0.1.4-beta.1의 플랫폼별 자동 테스트·패키지·합성 인증 검증 범위는 각 릴리스의 VERIFICATION 문서와 BUILD-INFO.json을 확인하세요. 합성 인증·응답 시험과 실제 계정 사용은 구분합니다. **실제 OpenAI 계정의 로그인·추론·외부 검색, Mac Keychain 복원, 물리 음성 청취, 개별 사용량 차감·실제 서버 철회는 이번 릴리스에서 미검증입니다.** 이전 버전의 Mac 실계정 결과를 이번 설치본의 실계정 검증으로 계산하지 않습니다.
 
-개발 검증은 Node 24에서 다음 명령을 사용합니다.
+개발 검증은 Node 24.22.1 이상(25 미만)에서 다음 명령을 사용합니다.
 
 ```sh
 npm run check
@@ -60,6 +62,8 @@ npm run make:mac:arm64
 ```
 
 ## 공식 근거
+
+구현 시 참고한 문서입니다. 제공자의 조건·이용 가능 범위는 바뀔 수 있으므로 연결 전에 링크된 최신 약관을 확인하세요.
 
 - OpenAI: [무료 오픈소스 앱의 구독 사용](https://developers.openai.com/siwc/token-sharing-open-source), [로그인](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [계정·refresh·철회](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions), [모델·추론](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [오류 복구](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery), [UI 지침](https://developers.openai.com/siwc/ui-ux-guidelines), [연결 약관](https://openai.com/policies/sign-in-with-chatgpt-terms/), [이용약관](https://openai.com/policies/terms-of-use/).
 - Google: [Gemini CLI FAQ](https://geminicli.com/docs/resources/faq/), [약관·개인정보와 제3자 도구 제한](https://geminicli.com/docs/resources/tos-privacy/).

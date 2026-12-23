@@ -1,14 +1,30 @@
 # Third Party Notices
 
-Swallow 자체 작성 코드와 문서는 MIT 라이선스를 따릅니다. 아래 외부 구성요소의 원문 라이선스와 고지는 각 구성요소에 적용되며 앱 라이선스로 변경되지 않습니다.
+[한국어 문서 목차](docs/index.md) · [English documentation](docs/en/index.md)
 
-범위: 현재 package-lock.json의 설치된 npm runtime 의존성. 구독 SDK·모델 가중치는 포함하지 않습니다. 공식 로그인 버튼의 브랜드 자산은 아래 별도 고지를 따릅니다. 향후 설치본 배포 시 정확한 Electron/Chromium 배포물의 LICENSE와 LICENSES.chromium.html 및 추가 파일의 고지를 별도로 포함해야 합니다.
+## License scope / 라이선스 범위
+
+Scope: The MIT License in LICENSE applies to independently authored Swallow code and
+documentation that nemory owns or is authorized to license. It does not replace
+the licenses of third-party code, fonts, logos, branded assets, or other materials,
+which retain their own licenses and notices;
+see THIRD_PARTY_NOTICES.md. This license grants no third-party service access.
+
+Swallow의 MIT 라이선스는 nemory가 작성했거나 라이선스할 권한을 가진 코드·문서에 적용됩니다. 제3자 코드·폰트·로고·브랜드 자산은 각자의 라이선스와 고지를 유지하며 제3자 서비스 이용 권한을 부여하지 않습니다. [LICENSE](LICENSE)는 표준 MIT 본문을 보존합니다.
+
+## Distribution notices / 배포 고지
+
+This file lists runtime npm dependencies from `package-lock.json` and their original notices. It does not include a subscription SDK or model weights. Packaged apps also carry the Electron/Chromium `LICENSE` and `LICENSES.chromium.html`; Windows packages include PDF/OCR/font/native notices under `resources/licenses`. Check the files shipped with each release for its exact components. This inventory is not a claim of complete legal review.
+
+이 파일은 `package-lock.json`의 npm runtime 의존성과 원문 고지를 담습니다. 구독 SDK·모델 가중치는 포함하지 않습니다. 배포 앱에는 Electron/Chromium의 `LICENSE`·`LICENSES.chromium.html`도 포함하며 Windows의 PDF/OCR·폰트·네이티브 고지는 `resources/licenses`에 들어갑니다. 각 배포본의 정확한 구성요소는 동봉 파일을 확인하세요. 목록 자체가 법적 검토 완료를 뜻하지 않습니다.
 
 ## ChatGPT 로그인 브랜드 자산
 
 `src/renderer/assets/chatgpt-logo-white.svg`는 [OpenAI 공식 로그인 버튼 자산](https://developers.openai.com/assets/siwc/sign-in-buttons/chatgpt-logo-white.svg)을 수정 없이 사용합니다(2026-10-24 확인). OpenAI/ChatGPT 상표 및 로고의 권리는 OpenAI에 있으며 Swallow의 MIT 라이선스에 포함되지 않습니다. [공식 로그인 UI 지침](https://developers.openai.com/siwc/website)과 [연결 약관](https://openai.com/policies/sign-in-with-chatgpt-terms/)에 따라 연결 버튼에 표시하며 OpenAI의 보증을 뜻하지 않습니다.
 
-## npm runtime 의존성
+The unmodified `src/renderer/assets/chatgpt-logo-white.svg` is an official OpenAI sign-in asset (checked 2026-10-24). OpenAI owns the OpenAI/ChatGPT trademarks and logo; they are outside Swallow’s MIT license. Their use on the connection button is subject to the official UI guidelines and connection terms linked above and does not imply OpenAI endorsement.
+
+## npm runtime dependencies / 의존성
 
 | Package | Version | Declared license |
 | --- | --- | --- |
@@ -567,3 +583,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Tagged PDF text extraction
+
+The macOS package includes PDF.js (Mozilla, Apache-2.0) and its CMaps.
+Their notices are in `Contents/Resources/pdf-runtime/node_modules/pdfjs-dist/LICENSE`
+and `cmaps/LICENSE` in the same directory.

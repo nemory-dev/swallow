@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url';
 const rootFiles = ['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'SECURITY.md', 'CONTRIBUTING.md', 'PRIVACY.md',
   'THIRD_PARTY_NOTICES.md', 'tsconfig.json', 'tsconfig.electron.json', 'vite.config.ts', 'vitest.config.ts', 'index.html', '.nvmrc', '.gitignore', '.gitattributes'];
 const sourceDirectories = ['src', 'electron', 'native', 'scripts', 'tests'];
-const publicExtras = ['CHANGELOG.md', 'docs/learning-workspace.md', 'docs/learning-workspace.en.md', 'src/renderer/assets/chatgpt-logo-white.svg', 'docs/chatgpt-beta.md', 'docs/windows-preview.md', '.github/workflows/windows-preview.yml'];
+const publicExtras = ['docs/learning-workspace.md', 'docs/learning-workspace.en.md',
+  'README.en.md', 'CONTRIBUTING.en.md', 'SECURITY.en.md', 'PRIVACY.en.md',
+  'CHANGELOG.md', 'CHANGELOG.en.md', 'CODE_OF_CONDUCT.md',
+  'docs/index.md', 'docs/en/index.md', 'docs/chatgpt-beta.md', 'docs/en/chatgpt-beta.md',
+  'docs/windows-preview.md', 'docs/en/windows-preview.md',
+  '.github/ISSUE_TEMPLATE/bug_report.md', '.github/ISSUE_TEMPLATE/feature_request.md',
+  '.github/ISSUE_TEMPLATE/config.yml', '.github/pull_request_template.md',
+  'src/renderer/assets/chatgpt-logo-white.svg', '.github/workflows/windows-preview.yml',
+];
 const nativeSources = ['native/windows/speech.cs'];
 const textExtensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.css', '.swift', '.py', '.md']);
 const pdfFixtures = new Set(['diagram.pdf', 'encrypted.pdf', 'long.pdf', 'scan.pdf', 'too-many-pages.pdf', 'owner-encrypted.pdf', 'rotated.pdf', 'blank.pdf']);

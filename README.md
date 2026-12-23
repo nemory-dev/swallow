@@ -1,13 +1,15 @@
 # Swallow
 
+한국어 · [English](README.en.md) · [문서 목차](docs/index.md)
+
 **무료로 읽고, 내 말로 기억하세요. AI 연결은 선택하세요.**
 
 Swallow는 원문을 작은 부분부터 읽고, 내 말로 답하고, 요점노트와 복습으로 이어가는 **무료 오픈소스 데스크톱 학습 앱**입니다. **Windows 11 x64 베타**와 **macOS Apple Silicon 베타**를 제공합니다. 회원가입이나 AI 연결 없이 바로 시작할 수 있습니다.
 
-| 지금 다운로드 | 지원 기기 | 설치 파일 |
+| 지금 다운로드 | 지원 기기 | 설치 방법 |
 | --- | --- | --- |
-| **[Windows 베타 0.1.4](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)** | Windows 11 · Intel/AMD x64 | ZIP 전체를 풀고 `Swallow.exe` 실행 |
-| **[Mac 베타 0.1.4](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)** | macOS 15 이상 · Apple Silicon(M1 이후) | DMG를 열고 응용 프로그램 폴더로 복사 |
+| **[Windows 베타 0.1.4 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | ZIP 전체를 풀고 `Swallow.exe` 실행 |
+| **[Mac 베타 0.1.4 DMG](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/SHA256SUMS.txt) | macOS 15 이상 · Apple Silicon(M1 이후) | DMG를 열고 응용 프로그램 폴더로 복사 |
 
 설치본 실행에 Node.js·npm·소스 코드는 필요하지 않습니다. **[실제 앱 화면과 설치 안내](https://nemory-dev.github.io/swallow/)**를 먼저 살펴보세요. GitHub의 **Code → Download ZIP**과 릴리스의 **Source code**는 앱 설치 파일이 아닙니다.
 
@@ -54,12 +56,11 @@ Ollama 모델을 선택한 AI 요청은 **같은 기기의 Ollama 서버**로 �
 
 이번 학습 기능 베타는 Electron 44.10.1·내장 Node.js 24.22.1을 포함합니다. 플랫폼별 빌드·설치 파일 검증 범위와 해시는 각 릴리스의 BUILD-INFO.json·VERIFICATION 문서를 확인하세요. 실제 ChatGPT 계정의 로그인·추론·외부 검색과 Mac Keychain 복원은 이번 릴리스에서 미검증입니다. [변경 이력](CHANGELOG.md)에서 새 기능과 기존 버전의 차이를 확인할 수 있습니다.
 
-1. 이 저장소의 **[v0.1.4-beta.1 Mac 베타 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)**를 엽니다.
-2. **Assets**에서 `Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg`를 받습니다. `Source code (zip)`·`Source code (tar.gz)`는 설치본이 아닙니다.
-3. 기존 Swallow가 켜져 있다면 `⌘Q`로 종료합니다. 이미 학습 기록이 있다면 [저장·백업·삭제](#저장백업삭제)에 따라 먼저 백업하세요. 개발 실행과 설치본은 같은 기본 저장 위치를 사용합니다.
-4. DMG를 두 번 클릭하고, 안의 **Swallow.app을 Applications 폴더로 드래그**합니다. 설치 권한을 묻는 경우 본인이 권한을 확인합니다. 기존 앱을 교체할 때에는 앱을 완전히 종료한 뒤 진행하세요.
-5. Finder에서 Swallow 디스크 이미지를 추출한 뒤 **응용 프로그램 → Swallow**를 엽니다. DMG 안에서 계속 실행하지 마세요.
-6. 아래 보안 안내를 확인한 뒤 [첫 학습 확인](#첫-학습-확인)으로 진행합니다.
+1. 공식 [`Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg)를 받습니다.
+2. 기존 Swallow가 켜져 있다면 `⌘Q`로 종료합니다. 학습 기록이 있다면 Finder에서 `⌘⇧G`를 누르고 `~/Library/Application Support/`로 이동한 뒤, 그 안의 **Swallow 폴더 전체**를 안전한 로컬 위치에 복사합니다. `SWALLOW_DATA_DIR`로 저장 위치를 지정했다면 해당 폴더를 복사합니다. 자세한 내용은 [저장·백업·삭제](#저장백업삭제)를 참고하세요.
+3. DMG를 두 번 클릭하고, 안의 **Swallow.app을 Applications 폴더로 드래그**합니다. 기존 앱이 있으면 **대치**를 선택합니다. 설치 권한을 묻는 경우 본인이 권한을 확인합니다.
+4. Finder에서 Swallow 디스크 이미지를 추출합니다. 교체 설치라면 **응용 프로그램**에서 Swallow를 선택하고 `⌘I`(**정보 가져오기**)를 눌러 버전이 `0.1.4-beta.1`인지 확인합니다.
+5. 아래 보안 안내를 읽고 **응용 프로그램 → Swallow**를 엽니다. 교체 설치라면 기존 문서와 요점노트가 열리는지 확인합니다. 처음 설치했다면 [첫 학습 확인](#첫-학습-확인)으로 진행합니다.
 
 ### 서명·공증 없는 베타의 보안 경고
 
@@ -67,11 +68,11 @@ Ollama 모델을 선택한 AI 요청은 **같은 기기의 Ollama 서버**로 �
 
 공식 저장소에서 받은 파일이고 “개발자를 확인할 수 없음” 또는 “악성 코드가 없음을 확인할 수 없음” 경고가 나온다면 **완료**로 경고를 닫습니다. **시스템 설정 → 개인정보 보호 및 보안 → 보안 → 그래도 열기**에서 차단된 앱 이름이 Swallow인지 확인하고, 다시 뜨는 확인 창에서 **그래도 열기** 또는 **열기**를 선택할 수 있습니다. Mac 암호나 Touch ID를 요구할 수 있습니다. 회사·학교에서 관리하는 Mac에서는 이 선택이 막힐 수 있습니다. [Apple의 공식 안내](https://support.apple.com/ko-kr/102445)
 
-**“앱이 손상되었습니다”, “컴퓨터를 손상시킵니다” 또는 악성코드를 발견했다는 경고라면 실행을 중단하세요.** 공식 릴리스에서 다시 내려받고 아래 체크섬을 확인한 뒤, 계속되면 오류 문구와 macOS 버전을 [이슈](https://github.com/nemory-dev/swallow/issues)로 알려 주세요. “그래도 열기”가 없거나 계속 차단되면 실행을 강제하지 마세요. Gatekeeper 전체 해제, quarantine 속성 삭제, 설치 후 사용자의 임의 재서명은 설치 절차에 포함하지 않습니다. 보안 경고가 없는 로컬 실행 성공만으로 다른 기기의 다운로드 후 설치 성공을 보장하지 않습니다.
+**“앱이 손상되었습니다”, “컴퓨터를 손상시킵니다” 또는 악성코드를 발견했다는 경고라면 실행을 중단하세요.** 위의 DMG 링크에서 다시 내려받고 아래 체크섬을 확인한 뒤, 계속되면 오류 문구와 macOS 버전을 [이슈](https://github.com/nemory-dev/swallow/issues)로 알려 주세요. “그래도 열기”가 없거나 계속 차단되면 실행을 강제하지 마세요. Gatekeeper 전체 해제, quarantine 속성 삭제, 설치 후 사용자의 임의 재서명은 설치 절차에 포함하지 않습니다. 보안 경고가 없는 로컬 실행 성공만으로 다른 기기의 다운로드 후 설치 성공을 보장하지 않습니다.
 
 ### 받은 파일 확인하기 — 선택 사항
 
-DMG와 같은 릴리스의 `SHA256SUMS.txt`를 같은 폴더에 받은 뒤, 그 폴더에서 다음을 실행합니다. 기본 다운로드 폴더를 사용했다면:
+[`SHA256SUMS.txt`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/SHA256SUMS.txt)를 DMG와 같은 폴더에 받습니다. 기본 다운로드 폴더를 사용했다면 터미널에서 다음 명령을 실행합니다.
 
 ```sh
 cd ~/Downloads
@@ -82,7 +83,7 @@ DMG 파일명 뒤에 `OK`가 나와야 합니다. 같은 이름의 이전 후보
 
 ## 소스로 실행하기 — 개발자용
 
-아래는 **Mac 개발 환경**의 실행 절차입니다. Windows 빌드는 [Windows 개발자 안내](docs/windows-preview.md#개발자-패키징과-검증)를 참고하세요. 지원하는 개발용 Node 버전은 **24 LTS (`24.x`)**이며 `.nvmrc`도 24를 지정합니다. Node 22·25·26은 지원 범위에 포함하지 않습니다. 의존성은 `package-lock.json`으로 고정합니다. 앱과 PDF helper의 최소 대상은 **macOS 15.0 / Apple Silicon (arm64)**입니다. 실제 확인한 환경은 **macOS 15.6.1 / Apple Silicon**이며 macOS 15.0 기기·다른 macOS 버전·Intel Mac은 아직 검증하지 않았습니다.
+아래는 **Mac 개발 환경**의 실행 절차입니다. Windows 빌드는 [Windows 개발자 안내](docs/windows-preview.md#개발자-패키징과-검증)를 참고하세요. 지원하는 개발용 Node 버전은 **24 LTS (`>=24.22.1 <25`)**이며 `.nvmrc`는 `24.22.1`을 지정합니다. Node 22·25·26은 지원 범위에 포함하지 않습니다. 의존성은 `package-lock.json`으로 고정합니다. 앱과 PDF helper의 최소 대상은 **macOS 15.0 / Apple Silicon (arm64)**입니다. 실제 확인한 환경은 **macOS 15.6.1 / Apple Silicon**이며 macOS 15.0 기기·다른 macOS 버전·Intel Mac은 아직 검증하지 않았습니다.
 
 먼저 필요한 도구를 준비하세요.
 
@@ -92,7 +93,7 @@ DMG 파일명 뒤에 `OK`가 나와야 합니다. 같은 이름의 이전 후보
 
 ```sh
 git --version
-node --version          # v24.x
+node --version          # v24.22.1 이상, 25 미만
 npm --version
 node -p "process.arch"  # arm64
 xcode-select -p
@@ -124,6 +125,8 @@ npm start
 
 로컬 AI 연결은 첫 학습 이후에 선택할 수 있습니다. [로컬 AI 안내](#로컬-ai)를 참고하세요.
 
+위 순서는 0.1.4 설치본 기준입니다. 현재 `main` 소스에는 아직 출시하지 않은 읽기 우선 화면이 들어 있어 **예제 읽어보기**·**내 말로 답하기**·**요점노트 미리보기**처럼 버튼 이름이 다릅니다. 또 학습 DB를 0.1.4가 열 수 없는 버전으로 올립니다. 기존 학습 기록으로 소스를 실행하기 전에 [미출시 변경 사항](CHANGELOG.md#다음-베타--미출시-main-소스)을 읽고 데이터 폴더 전체를 백업하세요.
+
 ## 개발과 브라우저 미리보기
 
 ```sh
@@ -148,14 +151,14 @@ npm run make:mac:arm64     # 빌드 후 Swallow.app + DMG 생성
 
 생성한 `Swallow.app`을 별도 폴더로 복사해 실행하거나, 로컬 DMG를 열어 `Swallow.app`을 `Applications`로 옮길 수 있습니다. 완성된 앱에는 Electron과 PDF helper가 들어 있으므로 실행할 때 소스 폴더·Node·npm·Xcode·개발 서버가 필요하지 않습니다. Ollama는 AI를 선택적으로 사용할 때만 별도로 준비합니다. 앱을 옮겨도 학습 기록은 [기본 저장 위치](#저장백업삭제)에 남습니다. 개발 앱과 같은 저장 위치를 사용하므로 두 앱을 동시에 열지 말고, 별도 시험에는 절대 경로의 `SWALLOW_DATA_DIR`를 사용하세요.
 
-현재 산출물은 **Developer ID 미서명·Apple 미공증 베타**입니다. 내부 파일이 바뀌지 않았는지 확인하는 인증서 없는 로컬 ad-hoc 서명은 포함합니다. 이는 개발자 신원이나 앱 안전성을 보증하지 않으며, 파일명의 `unsigned`는 Developer ID 서명·공증이 없다는 뜻입니다. 패키징 명령 자체는 GitHub 업로드·릴리스 공개·자동 업데이트 feed 생성을 수행하지 않습니다. 공개 베타 설치본은 [v0.1.4-beta.1 릴리스](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1)에서 제공합니다. 다운로드한 사본에서는 macOS가 실행을 막을 수 있으므로 [설치와 보안 경고 안내](#mac-dmg로-설치하기)를 먼저 확인하세요. 패키징 절차와 검증 명령은 [기여 안내](CONTRIBUTING.md#macos-패키징-검증)를 참고하세요.
+현재 산출물은 **Developer ID 미서명·Apple 미공증 베타**입니다. 내부 파일이 바뀌지 않았는지 확인하는 인증서 없는 로컬 ad-hoc 서명은 포함합니다. 이는 개발자 신원이나 앱 안전성을 보증하지 않으며, 파일명의 `unsigned`는 Developer ID 서명·공증이 없다는 뜻입니다. 패키징 명령 자체는 GitHub 업로드·릴리스 공개·자동 업데이트 feed 생성을 수행하지 않습니다. 공개 베타를 받으려면 [DMG 다운로드와 설치·보안 안내](#mac-dmg로-설치하기)를 확인하세요. 패키징 절차와 검증 명령은 [기여 안내](CONTRIBUTING.md#macos-패키징-검증)를 참고하세요.
 
 ## 실행이 막힐 때
 
 | 증상 | 확인과 복구 |
 | --- | --- |
-| `node`·`npm`을 찾지 못하거나 Node 버전이 다름 | Node 24 LTS 설치/선택 후 터미널을 다시 열고 `node --version`을 확인하세요. `npm ci`가 경고만 표시해도 지원 범위 밖의 Node로 계속 진행하지 마세요. |
-| `No such built-in module: node:sqlite` | 먼저 Node 24인지 확인한 뒤 `npm run check`를 다시 실행하세요. Node 22용 실험 플래그는 현재 지원 절차가 아닙니다. |
+| `node`·`npm`을 찾지 못하거나 Node 버전이 다름 | Node 24.22.1 이상(25 미만) 설치/선택 후 터미널을 다시 열고 `node --version`을 확인하세요. `npm ci`가 경고만 표시해도 지원 범위 밖의 Node로 계속 진행하지 마세요. |
+| `No such built-in module: node:sqlite` | 먼저 Node 24.22.1 이상(25 미만)인지 확인한 뒤 `npm run check`를 다시 실행하세요. Node 22용 실험 플래그는 현재 지원 절차가 아닙니다. |
 | `xcrun` 또는 PDF helper 빌드 실패 | `xcode-select -p`, `xcrun --find swiftc`를 확인하세요. 도구 설치가 끝난 뒤 `npm run build`를 다시 실행합니다. |
 | `Downloading Electron binary...`에서 오래 기다림 | 최초 다운로드일 수 있습니다. 네트워크와 GitHub 다운로드 접근을 확인한 뒤 다시 실행하거나 `npx install-electron --no`로 다운로드 단계를 따로 실행하세요. |
 | 개발 서버가 열리지 않음 | 같은 프로젝트의 `dev`·`preview` 중복 실행을 확인하고 해당 터미널에서 `Ctrl+C`로 종료하세요. 첫 체험에는 `npm start`를 사용할 수 있습니다. |
@@ -178,6 +181,17 @@ npm run make:mac:arm64     # 빌드 후 Swallow.app + DMG 생성
 
 짧은 확인 질문은 검증된 원문 인용을 바탕으로 만듭니다. 피드백의 안내·다음 행동은 앱의 지정 문구이며 근거 인용이 없거나 원문과 다르면 새 결과를 저장하지 않습니다. 피드백의 저장 허용 여부는 같은 모델의 의미 판정에 맡기지 않습니다. 설명의 의미 대조는 모델 판단이므로 사실 정확성을 보장하지 않습니다. 번역은 자동 정확성 승인을 하지 않는 검토 전 초안입니다. 이전 지침의 피드백은 다음 명시적 요청에서 갱신하며, 과거에 저장한 노트를 자동 수정하거나 삭제하지 않습니다.
 
+### ChatGPT 공유 응답 가져오기
+
+0.1.3부터 데스크톱 앱의 **학습 문서 추가 → 문서 링크**에 ChatGPT 공유 링크(`/s/t_…` 또는 `/share/…`)를 넣어 선택한 응답을 가져올 수 있습니다.
+
+1. ChatGPT에서 원하는 응답의 공유 링크를 만듭니다. 미리보기에서 공유 범위를 확인하세요.
+2. Swallow에서 **본문 가져오기**를 누릅니다. 여러 응답이 포함돼 있으면 **가져올 응답**에서 하나를 선택합니다.
+3. **저장할 원문 미리보기**를 펼쳐 표·도식과 제목을 확인하고 저장합니다. 복합 표·도식은 **원본 크게 보기**에서 확대할 수 있습니다.
+4. 저장 후에는 인터넷 없이 원문·표·도식을 다시 읽을 수 있습니다. 검색·번역·AI 학습은 함께 저장한 텍스트를 사용합니다. 도식의 시각적 의미를 AI가 자동으로 이해하는 기능은 아닙니다.
+
+공유 링크를 가져오는 데 AI 계정 연결은 필요하지 않습니다. 로그인이나 접근 확인이 필요한 페이지, 지원하지 않는 실행형 도식은 PDF로 저장해 가져오세요. 읽기 전용 화면을 보존하며 ChatGPT의 버튼·실행·상호작용은 복제하지 않습니다. 사이트 구조가 바뀌면 가져오기가 실패할 수 있습니다. 대기 제한은 60초이며 **취소**할 수 있습니다. 저장 전에 본문을 수정하면 원래 시각 블록의 위치 정보 없이 텍스트로 저장됩니다.
+
 ## 학습자료 번역 초안
 
 자유 읽기 또는 함께 공부의 **원문 번역 초안**에서 한국어/영어를 선택한 뒤 현재 읽기 구간이나 전체 자료를 번역합니다. 번역 언어는 앱 표시·학습 설명 언어와 독립적입니다. 원문과 번역을 나란히 대조할 수 있으며 원문·답변·노트·읽기 위치는 바꾸지 않습니다. 같이 공부하기의 현재 구간 번역은 화면에 표시된 작은 구간의 원문을 대상으로 합니다.
@@ -196,7 +210,7 @@ PDF는 추출/OCR 텍스트만 번역하며 빈 페이지는 건너뜁니다. �
 
 ## 로컬 AI
 
-로컬 AI 연결은 **사용자가 이미 준비한 Ollama 텍스트 모델**입니다. 별도 API 키가 필요하지 않습니다. 현재 소스의 선택적 [ChatGPT 구독 연결](docs/chatgpt-beta.md)은 외부 전송과 구독 사용을 명시적으로 허용해야 하는 별도 경로입니다. 서버/모델 설치·다운로드·유료 전환을 앱이 자동 수행하지 않습니다.
+로컬 AI 연결은 **사용자가 이미 준비한 Ollama 텍스트 모델**입니다. 별도 API 키가 필요하지 않습니다. 선택적 [ChatGPT 구독 연결](docs/chatgpt-beta.md)은 외부 전송과 구독 사용을 명시적으로 허용해야 하는 별도 경로입니다. 서버/모델 설치·다운로드·유료 전환을 앱이 자동 수행하지 않습니다.
 
 앱의 로컬 AI 연결 패널에서 `127.0.0.1` 또는 `::1`과 포트를 입력하고 서버 연결 → 모델을 직접 선택하세요. 기본 포트는 11434입니다. 재시작 후 연결 주소와 모델 선택은 보존하지만 자동 서버 조회/추론하지 않으므로 연결 상태를 다시 확인합니다.
 
@@ -208,6 +222,8 @@ PDF는 추출/OCR 텍스트만 번역하며 빈 페이지는 건너뜁니다. �
 모델이 없거나 서버가 꺼져 있어도 AI 없는 학습은 사용할 수 있습니다. 다른 버전에 저장한 모델 선택·설명·답변·노트는 지우지 않습니다. 지금 제공하지 않는 과거 모델은 사용 불가로 유지하고 사용자가 새 로컬 모델을 직접 선택합니다.
 
 ## 한국어와 영어
+
+한국어·영어 UI가 앱에 함께 들어 있어 별도 영문 설치본을 받을 필요가 없습니다. 상단 **언어 설정 → 앱 표시 언어 → 영어**로 바꾸세요. 영어 화면에서는 **Language settings → App language**입니다. AI 설명 언어는 같은 창의 **새 학습 구간의 설명 언어 / Explanation language for new passages**에서 따로 고릅니다.
 
 앱 표시 언어와 새 학습 구간의 설명 언어를 독립적으로 설정합니다. 현재 구간은 시작할 때의 설명 언어를 유지하며 변경된 기본값은 다음 구간부터 적용합니다. 기존 원문·질문·답변·노트·복습 시각을 자동 번역하거나 덮어쓰지 않습니다. UI 언어 변경만으로 AI 요청을 실행하지 않습니다.
 
@@ -227,12 +243,11 @@ npm run source:prepare
 
 `source:check`는 working tree의 명시적 소스 목록에서 과거 미검토 SDK 의존성·금지 파일·symlink·제한된 민감 패턴과 공개 문서 링크를 확인합니다. `source:prepare`는 통과한 파일만 `artifacts/public-source/`의 새 폴더에 복사하고 파일별 SHA-256 manifest를 만듭니다. Git 이력·node_modules·사용자 DB·인증·내부 계획·설치본은 복사하지 않으며 commit/push/업로드도 하지 않습니다. 테스트/빌드와 최종 사용자 검토는 별도이며, 패턴 검사가 모든 비밀을 증명하는 것은 아닙니다.
 
-Electron UI 검증 스크립트는 선택 도구 Playwright를 사용합니다. [별도 도구 폴더에 준비하는 방법](CONTRIBUTING.md#ui-검증-준비)을 참고하거나, 이미 설치된 모듈의 절대 경로를 `SWALLOW_PLAYWRIGHT_MODULE`로 지정하세요. 합성 localhost 서버/임시 저장소 시험과 실제 모델·설치본 검증은 구분합니다.
+Electron UI 검증 스크립트는 `npm ci`로 설치되는 개발 의존성 Playwright를 사용합니다. [UI 검증 준비](CONTRIBUTING.md#ui-검증-준비)를 참고하세요. 별도 설치한 모듈을 사용해야 할 때만 절대 경로를 `SWALLOW_PLAYWRIGHT_MODULE`로 지정합니다. 합성 localhost 서버/임시 저장소 시험과 실제 모델·설치본 검증은 구분합니다.
 
 빌드 후 기존 Playwright로 UI 전체 회귀를 실행하려면:
 
 ```sh
-export SWALLOW_PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs
 (for flow in study folders update ollama i18n translation pdf; do
   node "scripts/test-${flow}-ui.mjs" || exit 1
 done)
@@ -252,7 +267,10 @@ Swallow는 후원 여부와 관계없이 모든 기능을 계속 무료로 제�
 
 유지보수자: **nemory** · **nemory.dev@gmail.com**
 
-- [기여 절차](CONTRIBUTING.md)
+- [공개 문서 목차](docs/index.md)
+- [변경 이력](CHANGELOG.md)
+- [기여 절차](CONTRIBUTING.md) · [행동 강령](CODE_OF_CONDUCT.md)
+- [버그 신고·기능 제안](https://github.com/nemory-dev/swallow/issues/new/choose)
 - [비공개 보안 신고](SECURITY.md)
 - [개인정보와 데이터 흐름](PRIVACY.md)
 - [외부 구성요소 원문 고지](THIRD_PARTY_NOTICES.md)
