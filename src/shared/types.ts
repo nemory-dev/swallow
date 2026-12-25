@@ -130,7 +130,13 @@ export interface StudySession {
   guideRevision?: number;
   answerFeedback?: StudyAnswerFeedback;
   relearning?: LearningAttempt[];
+  /** Where to continue after rereading the source of an unfinished passage. */
+  resumeStep?: UnfinishedStep;
+  /** Unfinished passages the learner left; each keeps its own step, answer and AI results. */
+  parked?: UnfinishedStudy[];
 }
+export type UnfinishedStep = 'check' | 'note';
+export type UnfinishedStudy = Omit<StudySession, 'resumeStep' | 'parked' | 'step'> & { step: UnfinishedStep };
 export interface LearningAttempt { question: string; answer: string }
 export interface StudyNote {
   /** Optional review prompt, independent of the question used for feedback. */
@@ -150,9 +156,11 @@ export type SessionAction =
   | { type: 'step'; documentId: string; step: StudyStep }
   | { type: 'answer'; documentId: string; answer: string; unknown: boolean }
   | { type: 'relearn'; documentId: string; answer: string }
-  | { type: 'next'; documentId: string }
-  | { type: 'previous'; documentId: string }
-  | { type: 'pdf-section'; documentId: string; unitId: string }
+  // `answer` hands over the current draft. Without it an unfinished passage cannot be left.
+  | { type: 'next'; documentId: string; answer?: string }
+  | { type: 'previous'; documentId: string; answer?: string }
+  | { type: 'pdf-section'; documentId: string; unitId: string; answer?: string }
+  | { type: 'resume'; documentId: string; unitId: string; passageIndex: number; answer: string }
   | { type: 'add-term'; documentId: string; term: TermNote };
 export type ExplanationStyle = 'brief' | 'simple' | 'example' | 'relearn';
 export interface MigrationReport {

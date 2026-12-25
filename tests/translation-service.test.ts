@@ -64,6 +64,30 @@ describe('원문 번역 서비스와 저장', () => {
     expect(draft.sentenceEnds?.map(item => item.sourceEnd)).toContain(boundary);
     expect(service.getStudyWorkspace(id).session?.passageIndex).toBe(first.passageIndex);
   });
+  it('미완성 답변을 두고 이동·복귀해도 전체 번역을 유지하고 AI 요청을 추가하지 않는다', async () => {
+    const { service, client, calls, id } = await setup('A'.repeat(419) + 'B'.repeat(390) + '.');
+    const first = (await service.studySession({ type: 'start', documentId: id })).session!;
+    await service.studySession({ type: 'step', documentId: id, step: 'check' });
+    const respond = client.streamResponse.bind(client);
+    let release!: () => void, started!: () => void, requests = 0;
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    client.streamResponse = async request => { requests++; started(); await gate; return respond(request); };
+    const completed = service.translateDocument(id, 'en', 'document').catch((error: unknown) => error);
+    try {
+      await entered;
+      await service.studySession({ type: 'next', documentId: id, answer: '쓰던 답변' });
+      const back = await service.studySession({ type: 'resume', documentId: id, unitId: first.unitId, passageIndex: first.passageIndex, answer: '' });
+      expect(back.session).toMatchObject({ step: 'check', answer: '쓰던 답변' });
+      expect(service.getState().busy?.kind).toBe('translation');
+      expect(requests).toBe(1);
+    } finally { release(); }
+    expect(await completed).toBeUndefined();
+    const count = calls.length;
+    await service.studySession({ type: 'next', documentId: id, answer: '쓰던 답변' });
+    await service.studySession({ type: 'previous', documentId: id, answer: '' });
+    expect(calls).toHaveLength(count);
+  });
   it('구간 번역을 별도 저장하고 원문·회상·학습 세션을 보존하며 언어별 캐시를 재사용한다', async () => {
     const { service, id, document, calls } = await setup();
     await service.study({ type: 'save-recall', documentId: id, unitId: 'unit-0', answer: '내 답안' });

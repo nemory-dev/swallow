@@ -236,7 +236,7 @@ export class AppService {
       const evidence = this.store.evidence(action.term.reference, 6000);
       if (action.term.kind === 'source' && (!action.term.quote || !evidence.text.includes(action.term.quote))) throw new Error('용어 메모의 인용이 원문에 없습니다. 다시 검색하세요.');
     }
-    if (!(['next', 'previous'].includes(action.type) && this.translatingDocument(action.documentId))) this.cancelRequest();
+    if (!(['next', 'previous', 'resume'].includes(action.type) && this.translatingDocument(action.documentId))) this.cancelRequest();
     await this.store.updateStudySession(action.documentId, (session, doc, reference) => {
       if (action.type === 'start') return session ?? createStudySession(doc, reference.sourceHash, undefined, this.responseLanguage());
       if (!session) throw new Error('먼저 공부 시작을 눌러 주세요.');

@@ -1,5 +1,5 @@
 import ipaddr from 'ipaddr.js';
-import type { EvidenceReference, LearningAttempt, SessionAction, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyStep, TermNote } from '../shared/types.js';
+import type { EvidenceReference, LearningAttempt, SessionAction, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyStep, StudyWorkspace, TermNote, UnfinishedStep, UnfinishedStudy } from '../shared/types.js';
 import { getUnit } from './document.js';
 import { requireText, validateFeedback, validateGuide } from './guide.js';
 import { unitPage } from './pdf.js';
@@ -100,6 +100,33 @@ export function previousStudyLocation(doc: StudyDocument, session: Pick<StudySes
   const unitIndex = doc.units.findIndex(unit => unit.id === session.unitId);
   return readableLocation(doc, unitIndex, session.passageIndex - 1, -1);
 }
+type StudyLocation = Pick<StudySession, 'unitId' | 'passageIndex'>;
+const sameLocation = (a: StudyLocation, b: StudyLocation) => a.unitId === b.unitId && a.passageIndex === b.passageIndex;
+const unfinishedStep = (value: unknown): value is UnfinishedStep => value === 'check' || value === 'note';
+
+/** Keep the passage being left when it has unsaved work, together with every earlier unfinished passage. */
+function parkStudy(session: StudySession, draft: string | undefined, now: string): UnfinishedStudy[] {
+  const { parked = [], resumeStep, step, ...work } = session;
+  const pending = step === 'explain' ? resumeStep ?? (work.relearning?.length ? 'check' : undefined) : step === 'done' ? undefined : step;
+  if (!pending) return parked;
+  const current: UnfinishedStudy = { ...work, step: pending, updatedAt: now };
+  if (draft !== undefined && draft !== current.answer) {
+    // Feedback and a preview describe the previous answer.
+    delete current.answerFeedback;
+    current.answer = draft; current.unknown = false; current.step = 'check';
+  }
+  if (!current.answer.trim() && !current.unknown && !current.terms.length && !current.relearning?.length) return parked;
+  return [...parked, current];
+}
+/** Unfinished passages in reading order, without work already saved unchanged as a note. */
+export function unfinishedStudies(doc: StudyDocument, { session, notes }: StudyWorkspace): UnfinishedStudy[] {
+  const position = new Map(doc.units.map((unit, index) => [unit.id, index]));
+  return (session?.parked ?? []).filter(item => !notes.some(note =>
+    sameLocation({ unitId: note.source.unitId, passageIndex: note.passageIndex }, item)
+    && note.userAnswer === item.answer && note.unknown === item.unknown
+    && (!item.answerFeedback || JSON.stringify(note.answerFeedback) === JSON.stringify(item.answerFeedback))))
+    .sort((a, b) => position.get(a.unitId)! - position.get(b.unitId)! || a.passageIndex - b.passageIndex);
+}
 export function createStudySession(doc: StudyDocument, sourceHash: string, now = new Date().toISOString(), responseLanguage?: ResponseLanguage): StudySession {
   const unit = doc.units[doc.position];
   if (!unit) throw new Error('현재 읽기 단위를 찾을 수 없습니다.');
@@ -136,6 +163,19 @@ export function validateStudySession(value: unknown, doc: StudyDocument, expecte
     ...(raw.guideRevision === undefined ? {} : { guideRevision: raw.guideRevision as number }),
   };
   if (raw.answerFeedback !== undefined) session.answerFeedback = answerFeedback(raw.answerFeedback, studyQuestion(session), session.answer, session.unknown, page);
+  if (raw.resumeStep !== undefined) {
+    if (!unfinishedStep(raw.resumeStep) || session.step !== 'explain') throw new Error('학습 단계나 모름 상태가 잘못되었습니다.');
+    if (raw.resumeStep === 'note') requireAnswer(session);
+    session.resumeStep = raw.resumeStep;
+  }
+  if (raw.parked !== undefined) {
+    if (!Array.isArray(raw.parked)) throw new Error('학습 기록 형식이 잘못되었습니다.');
+    session.parked = raw.parked.map(item => {
+      const { parked: _parked, resumeStep: _resumeStep, step, ...work } = validateStudySession(item, doc, source.sourceHash);
+      if (!unfinishedStep(step)) throw new Error('학습 단계나 모름 상태가 잘못되었습니다.');
+      return { ...work, step };
+    });
+  }
   for (const item of session.terms) if (item.reference && item.reference.documentId === doc.id && (item.reference.sourceHash !== source.sourceHash || !doc.units.some(unit => unit.id === item.reference!.unitId))) throw new Error('용어의 원문 근거가 현재 자료와 다릅니다.');
   if (session.step === 'note' || session.step === 'done') requireAnswer(session);
   return structuredClone(session);
@@ -155,8 +195,10 @@ export function applySessionAction(doc: StudyDocument, session: StudySession, ac
     }
     case 'step': {
       const target = steps.indexOf(action.step), current = steps.indexOf(next.step);
-      if (target < 0 || target > current + 1 || (action.step === 'done' && next.step !== 'done')) throw new Error('학습 단계를 순서대로 진행하고 노트를 저장해 주세요.');
+      if (target < 0 || (target > current + 1 && action.step !== next.resumeStep) || (action.step === 'done' && next.step !== 'done')) throw new Error('학습 단계를 순서대로 진행하고 노트를 저장해 주세요.');
       if (action.step === 'note') requireAnswer(next);
+      if (action.step !== 'explain') delete next.resumeStep;
+      else if (unfinishedStep(next.step)) next.resumeStep = next.step;
       next.step = action.step; break;
     }
     case 'answer':
@@ -172,10 +214,18 @@ export function applySessionAction(doc: StudyDocument, session: StudySession, ac
       next.terms.push(term(action.term));
       if (next.step === 'done') next.step = 'note';
       break;
+    case 'resume': {
+      const parked = parkStudy(next, text(action.answer, '회상 답변', 10_000), now);
+      const saved = parked.find(item => sameLocation(item, action));
+      if (!saved) throw new Error('자료의 원문 구간을 찾을 수 없습니다.');
+      const remaining = parked.filter(item => item !== saved);
+      return validateStudySession({ ...saved, updatedAt: now, ...(remaining.length ? { parked: remaining } : {}) }, doc, next.sourceHash);
+    }
     case 'pdf-section':
     case 'previous':
     case 'next': {
-      if (next.step !== 'explain' && (action.type !== 'next' || next.step !== 'done')) {
+      const draft = action.answer === undefined ? undefined : text(action.answer, '회상 답변', 10_000);
+      if (next.step !== 'explain' && (action.type !== 'next' || next.step !== 'done') && draft === undefined) {
         throw new Error(action.type === 'previous' ? '원문과 설명 단계에서 이전 구간으로 이동하세요.' : '노트를 저장한 뒤 다음 구간으로 이동하세요.');
       }
       if (action.type === 'pdf-section' && !doc.pdf?.pages.some(page => page.segments)) throw new Error('PDF 페이지를 찾을 수 없습니다.');
@@ -183,8 +233,15 @@ export function applySessionAction(doc: StudyDocument, session: StudySession, ac
         ? { unitId: getUnit(doc, action.unitId).id, passageIndex: 0 }
         : action.type === 'previous' ? previousStudyLocation(doc, next) : nextStudyLocation(doc, next);
       if (!location) return next;
-      return validateStudySession({ documentId: doc.id, sourceHash: next.sourceHash, ...location, step: 'explain', answer: '', unknown: false, terms: [], updatedAt: now,
-        ...(nextResponseLanguage === undefined ? {} : { responseLanguage: nextResponseLanguage }) }, doc, next.sourceHash);
+      const parked = parkStudy(next, draft, now);
+      const saved = parked.find(item => sameLocation(item, location));
+      const remaining = parked.filter(item => item !== saved);
+      return validateStudySession({
+        ...(saved ? { ...saved, step: 'explain', resumeStep: saved.step }
+          : { documentId: doc.id, sourceHash: next.sourceHash, ...location, step: 'explain', answer: '', unknown: false, terms: [],
+            ...(nextResponseLanguage === undefined ? {} : { responseLanguage: nextResponseLanguage }) }),
+        updatedAt: now, ...(remaining.length ? { parked: remaining } : {}),
+      }, doc, next.sourceHash);
     }
     default: throw new Error('지원하지 않는 학습 동작입니다.');
   }

@@ -50,6 +50,8 @@ export const ko = {
   "read.toRead": "읽기로 돌아가기",
   "read.recorded": "이 부분은 노트에 저장했어요.",
   "read.next": "다음 부분 읽기 →",
+  "read.later": "나중에 이어쓰고 다음 읽기 →",
+  "read.unfinished": "작성 중 {count}곳",
   "read.savedEnd": "마지막 부분을 노트로 남겼어요.",
   "read.hint": "답변은 선택 사항이에요.",
   "read.display": "읽기 설정",

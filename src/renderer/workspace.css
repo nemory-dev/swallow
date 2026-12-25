@@ -98,6 +98,9 @@
 /* Reading stays available without opening a question. */
 .reading-actions { gap: 8px 14px; margin-block: 12px 22px; }
 .study-start .study-actions { gap: 12px; }
+.study-unfinished { margin-block: 14px; border-block: 1px solid var(--line); }
+.study-unfinished ul { list-style: none; margin: 0; padding: 0 0 8px; }
+.study-unfinished li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; font-size: 13px; }
 .study-turn .answer-actions { gap: 8px 12px; }
 .study-connection, .study-pane .inline-error { scroll-margin-block: 12px; }
 .import-choices { gap: 8px; }

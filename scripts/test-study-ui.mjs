@@ -380,7 +380,7 @@ await usingApp(async page => {
     if (i === 1) {
       await page.getByRole('button', { name: '읽기로 돌아가기' }).click();
       await page.locator('.study-original').waitFor();
-      await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
+      await page.getByRole('button', { name: '답변 이어쓰기', exact: true }).click();
       assert.equal(await input.inputValue(), '숨은 답변 1');
     }
     const save = page.getByRole('button', { name: '요점노트에 저장하고 다음으로' });
@@ -496,9 +496,79 @@ await usingApp(async page => {
 });
 await usingApp(async page => {
   await page.getByRole('button', { name: '이어서 읽기', exact: true }).press('Enter');
-  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).press('Enter');
+  await page.getByRole('button', { name: '답변 이어쓰기', exact: true }).press('Enter');
   assert.equal(await page.locator('.study-answer').inputValue(), '물의 흐름을 생각하며 작성 중입니다.');
   assert.equal((await readOnlyWorkspace(page)).notes.length, 0);
+});
+
+let unfinishedId;
+const unfinishedWorkspace = page => page.evaluate(id => window.swallow.getStudyWorkspace(id), unfinishedId);
+const laterName = '나중에 이어쓰고 다음 읽기 →';
+await usingApp(async page => {
+  await page.evaluate(() => window.swallow.addDocument({ title: '이어 읽기 확인', source: '미완성 답변을 두고 계속 읽는 문장입니다. '.repeat(100), goal: '' }));
+  await page.locator('.study-original').waitFor();
+  unfinishedId = (await page.evaluate(() => window.swallow.getState())).library.activeDocumentId;
+  assert.equal(await page.locator('.study-unfinished').count(), 0);
+  const later = page.getByRole('button', { name: laterName, exact: true });
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
+  await page.locator('.study-answer').fill('쓰다 만 첫 답변');
+
+  // A failed draft write is visible and blocks leaving.
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    globalThis.__restoreDrafts = () => { Storage.prototype.setItem = original; };
+    Storage.prototype.setItem = function(key, value) { if (key === 'swallow.study-drafts.v1') throw new Error('test quota'); original.call(this, key, value); };
+  });
+  await page.locator('.study-answer').fill('보관하지 못한 답변');
+  await page.locator('.study-pane [role="alert"]').waitFor();
+  assert.equal(await later.isDisabled(), true);
+  await page.evaluate(() => globalThis.__restoreDrafts());
+  await page.locator('.study-answer').fill('쓰다 만 첫 답변');
+  await later.click();
+  await page.locator('.study-original').waitFor();
+
+  await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
+  assert.equal(await page.locator('.study-answer').inputValue(), '');
+  await page.locator('.study-answer').fill('미리 보던 둘째 답변');
+  await page.locator('.study-more > summary').click();
+  await page.locator('.study-more button').last().click();
+  await page.getByRole('button', { name: '요점노트 저장', exact: true }).waitFor();
+  await later.click();
+  await page.locator('.study-unfinished').waitFor();
+  assert.match(await page.locator('.study-unfinished summary').innerText(), /작성 중 2곳/);
+  const saved = await unfinishedWorkspace(page);
+  assert.equal(saved.session.passageIndex, 2);
+  assert.equal(saved.notes.length, 0);
+});
+await usingApp(async page => {
+  const list = page.locator('.study-start .study-unfinished');
+  await list.waitFor();
+  assert.equal(await list.getByRole('button').count(), 2);
+  await screenshot(page, 'unfinished-list');
+  await page.setViewportSize({ width: 1000, height: 680 });
+  assert.equal(await list.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  await list.getByRole('button', { name: /^노트 확인하기/ }).press('Enter');
+  await page.getByRole('button', { name: '요점노트 저장', exact: true }).waitFor();
+  assert.match(await page.locator('.study-turn').innerText(), /미리 보던 둘째 답변/);
+  await page.getByRole('button', { name: laterName, exact: true }).click();
+
+  // Reading back to the passage shows its source before the draft.
+  const previous = page.getByRole('button', { name: '← 이전 구간', exact: true });
+  await previous.click();
+  await page.getByRole('button', { name: '노트 확인하기', exact: true }).waitFor();
+  await page.locator('.study-original').waitFor();
+  await previous.click();
+  await page.getByRole('button', { name: '답변 이어쓰기', exact: true }).click();
+  assert.equal(await page.locator('.study-answer').inputValue(), '쓰다 만 첫 답변');
+  await screenshot(page, 'unfinished-answer');
+  await page.getByRole('button', { name: '요점노트에 저장하고 다음으로', exact: true }).click();
+  await page.getByRole('button', { name: '노트 확인하기', exact: true }).click();
+  await page.getByRole('button', { name: '요점노트 저장', exact: true }).click();
+  await page.locator('.study-complete').waitFor();
+  const saved = await unfinishedWorkspace(page);
+  assert.deepEqual(saved.notes.map(note => note.userAnswer).sort(), ['미리 보던 둘째 답변', '쓰다 만 첫 답변']);
+  assert.equal(saved.session.parked, undefined);
+  await page.evaluate(id => window.swallow.study({ type: 'delete-document', documentId: id }), unfinishedId);
 });
 
 await usingApp(async page => {
@@ -703,6 +773,7 @@ try {
 assert.deepEqual(errors, []);
 console.log('Guided study UI passed: 예제 자동 시작 → 노트 열기 → 새 자료 공부 시작 → 질문 → 미저장 초안 재시작 복원 → 용어 로컬검색/추가 → 노트 저장 → 다음 → 이어하기.');
 console.log('Synthetic AI UI passed: 설명·질문·모델·정확한 인용이 노트에 표시되고 재시작 후에도 원문과 답변을 보존합니다. 실제 AI 요청 없음.');
+console.log('미완성 이어 읽기 passed: 답변·노트 미리보기 이탈, 재시작 후 목록과 원문에서 복귀, 임시 보관 실패 시 이동 차단.');
 console.log('Read-only progression passed: 상단 AI 연결 열기, 원문에서 답변·노트 저장 없이 앞뒤 이동, 마지막 안내, 재시작 위치 복원.');
 console.log('읽기 방식 전환과 예약 보존, 즉시 복습의 SQLite 무변경·초안·스크롤·포커스 복원, 조회 실패·지연 응답 통과.');
 console.log('읽기 설정, 3개 부분 읽기와 초안 재시작 복원, 개인 질문과 연속 복습·건너뛰기 통과.');

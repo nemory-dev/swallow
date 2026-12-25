@@ -10,6 +10,7 @@ There is no public installer yet. The changes below apply only when running curr
 
 - New material opens straight to the source. Answers and AI explanations/feedback are optional; reading and saving notes continue without AI.
 - The reading modes are now **Read one part at a time** (formerly Guided study) and **Read longer sections** (formerly Free reading), and each keeps its own position.
+- When reading one part at a time, **Finish later, read next** lets you keep reading without finishing an answer or study note. Your draft answer, AI explanation, feedback and looked-up terms are kept together, and the **Unfinished passages** list returns you to the step you left. They survive restarts, and moving away or returning sends no AI request.
 - Files, pasted text and public links are imported from one dialog. **Reading settings** offers 14, 15 or 17 px text. Small windows and keyboard use are improved.
 - Each study note can be scheduled for review or unscheduled. **Recall now** reviews immediately without changing the schedule; scheduled reviews can continue in sequence or be deferred with **Review later**.
 - You can rewrite a review question in your own words and restore the original. The original question and feedback stay intact, and the first-line hint appears only when expanded. PDF notes show the original page and PDF memo.

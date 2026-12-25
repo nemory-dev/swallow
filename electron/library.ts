@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { gzip, gzipSync, gunzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
-import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, MigrationReport, Rating, RecallRecord, SearchHit, SourceEvidence, StorageInfo, StudyDocument, StudySession, StudyNote, StudyWorkspace } from '../src/shared/types.js';
+import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, MigrationReport, Rating, RecallRecord, SearchHit, SourceEvidence, StorageInfo, StudyDocument, StudySession, StudyNote, StudyWorkspace, UnfinishedStudy } from '../src/shared/types.js';
 import { emptyLibrary, nextReviewAt, validateLibrary } from '../src/learning/document.js';
 import { reviewPrompt, reviewSections } from '../src/learning/review.js';
 import { unitPage } from '../src/learning/pdf.js';
@@ -267,11 +267,18 @@ export class LibraryStore {
       const saved = db.prepare('SELECT value FROM study_sessions WHERE document_id=?').get(doc.id);
       if (saved) {
         const session = validateStudySession(parse(saved.value), doc, digest);
-        const unit = units.find(value => value.id === session.unitId)!;
-        const page = unitPage(doc, unit)?.page;
-        if (page && previous.pdf?.pages[page - 1]?.note !== doc.pdf.pages[page - 1]?.note) {
-          const { guide: _guide, guideModel: _model, guideStyle: _style, guideRevision: _revision, answerFeedback: _feedback, ...remaining } = session;
-          db.prepare('UPDATE study_sessions SET value=? WHERE document_id=?').run(JSON.stringify({ ...remaining, updatedAt: new Date().toISOString() }), doc.id);
+        const memoChanged = ({ unitId }: { unitId: string }) => {
+          const page = unitPage(doc, units.find(value => value.id === unitId)!)?.page;
+          return !!page && previous.pdf?.pages[page - 1]?.note !== doc.pdf!.pages[page - 1]?.note;
+        };
+        const withoutAI = <T extends UnfinishedStudy | StudySession>(value: T) => {
+          const { guide: _guide, guideModel: _model, guideStyle: _style, guideRevision: _revision, answerFeedback: _feedback, ...remaining } = value;
+          return { ...remaining, updatedAt: new Date().toISOString() };
+        };
+        if ([session, ...(session.parked ?? [])].some(memoChanged)) {
+          const next = { ...(memoChanged(session) ? withoutAI(session) : session),
+            ...(session.parked ? { parked: session.parked.map(item => memoChanged(item) ? withoutAI(item) : item) } : {}) };
+          db.prepare('UPDATE study_sessions SET value=? WHERE document_id=?').run(JSON.stringify(next), doc.id);
         }
       }
     }
@@ -592,7 +599,7 @@ export class LibraryStore {
       if (!row) throw new Error('자료를 찾을 수 없습니다.'); if (row.archived_at !== null) return false;
       if (automaticBefore && (!this.setting('autoArchive', false) || this.state.activeDocumentId === id || Date.parse(String(row.last_used_at)) >= Date.parse(automaticBefore) || this.database().prepare('SELECT 1 FROM recalls WHERE document_id=? AND review_at IS NOT NULL LIMIT 1').get(id) ||
         this.database().prepare('SELECT 1 FROM note_reviews r JOIN study_notes n ON n.id=r.note_id WHERE n.document_id=? LIMIT 1').get(id) ||
-        this.database().prepare("SELECT 1 FROM study_sessions WHERE document_id=? AND json_extract(value,'$.step')<>'done'").get(id))) return false;
+        this.database().prepare("SELECT 1 FROM study_sessions WHERE document_id=? AND (json_extract(value,'$.step')<>'done' OR json_array_length(value,'$.parked')>0)").get(id))) return false;
       const doc = this.readDocument(id);
       const json = JSON.stringify(doc); const compressed = await compress(json);
       if (unpack(compressed) !== json) throw new Error('압축 검증에 실패했습니다. 원문은 유지했습니다.');
@@ -610,7 +617,7 @@ export class LibraryStore {
     const threshold = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
     const candidates = this.database().prepare(`SELECT id FROM documents d WHERE archived_at IS NULL AND id<>? AND julianday(last_used_at)<julianday(?) AND NOT EXISTS(SELECT 1 FROM recalls r WHERE r.document_id=d.id AND r.review_at IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM note_reviews r JOIN study_notes n ON n.id=r.note_id WHERE n.document_id=d.id)
-      AND NOT EXISTS(SELECT 1 FROM study_sessions s WHERE s.document_id=d.id AND json_extract(s.value,'$.step')<>'done') ORDER BY last_used_at LIMIT 3`).all(this.state.activeDocumentId ?? '', threshold);
+      AND NOT EXISTS(SELECT 1 FROM study_sessions s WHERE s.document_id=d.id AND (json_extract(s.value,'$.step')<>'done' OR json_array_length(s.value,'$.parked')>0)) ORDER BY last_used_at LIMIT 3`).all(this.state.activeDocumentId ?? '', threshold);
     let count = 0; for (const row of candidates) if (await this.archive(String(row.id), threshold)) count++; return count;
   }
   compact(): Promise<void> { return this.enqueue(() => { verifyDatabase(this.database()); this.database().exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(512); PRAGMA optimize;'); }); }

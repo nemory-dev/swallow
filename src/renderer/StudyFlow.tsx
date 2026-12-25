@@ -6,8 +6,8 @@ import { AuxiliaryPanel } from './SourceQuestions.js';
 import { useLanguage } from './LanguageContext.js';
 import type { LibraryScope } from '../shared/types.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppState, EvidenceReference, ExplanationStyle, SpeechState, SpeechVoice, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyWorkspace, SwallowBridge, TermNote } from '../shared/types.js';
-import { nextStudyLocation, previousStudyLocation, studyPassage, studyQuestion } from '../learning/session.js';
+import type { AppState, EvidenceReference, ExplanationStyle, SpeechState, SpeechVoice, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyWorkspace, SwallowBridge, TermNote, UnfinishedStudy } from '../shared/types.js';
+import { nextStudyLocation, previousStudyLocation, studyPassage, studyQuestion, unfinishedStudies } from '../learning/session.js';
 import { readingPassages } from '../learning/reading.js';
 import { explanationProvider, pdfAIBlocked } from '../shared/ai.js';
 import { preferredVoice } from '../learning/speech.js';
@@ -294,7 +294,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
     const saved = await bridge.studySession({ type: 'relearn', documentId: doc.id, answer });
     if (live.current) setWorkspace(saved);
   }
-  async function changeStep(step: 'explain' | 'check') {
+  async function changeStep(step: 'explain' | 'check' | 'note') {
     const next = await bridge.studySession({ type: 'step', documentId: doc.id, step });
     if (live.current) {
       setSaved(null);
@@ -306,8 +306,14 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   const explain = (style: ExplanationStyle) => run(async () => { const value = await bridge.explainStudy(doc.id, style); if (live.current) setWorkspace(value); });
   const movePassage = (type: 'next' | 'previous') => {
     void request(async () => {
-      const value = await bridge.studySession({ type, documentId: doc.id });
+      const value = await bridge.studySession({ type, documentId: doc.id, answer });
       if (live.current) { setSaved(null); setWorkspace(value); setStarted(true); setFinished(false); }
+    }, navigatingDuringTranslation).catch(() => undefined);
+  };
+  const resumeStudy = (item: UnfinishedStudy) => {
+    void request(async () => {
+      const value = await bridge.studySession({ type: 'resume', documentId: doc.id, unitId: item.unitId, passageIndex: item.passageIndex, answer });
+      if (live.current) { setSaved(null); setPaused(false); setWorkspace(value); setStarted(true); setFinished(false); }
     }, navigatingDuringTranslation).catch(() => undefined);
   };
   function showSaved(value: StudyWorkspace) {
@@ -329,6 +335,25 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   const previousPassageButton = hasPreviousPassage ? (
     <button className="secondary-button" disabled={navigationDisabled} onClick={() => movePassage('previous')}>{t('study.previousPassage')}</button>
   ) : null;
+  // A draft that could not be kept on this device must be saved before leaving it.
+  const leaveDisabled = navigationDisabled || !!drafts.error;
+  const laterButton = hasNextPassage && (
+    <button className="secondary-button" disabled={leaveDisabled} onClick={() => movePassage('next')}>{t('read.later')}</button>
+  );
+  const unfinished = workspace ? unfinishedStudies(doc, workspace) : [];
+  const unfinishedList = unfinished.length > 0 && <details className="study-unfinished" open={!started}>
+    <summary>{t('read.unfinished', { count: unfinished.length })}</summary>
+    <ul>{unfinished.map(item => {
+      const index = doc.units.findIndex(value => value.id === item.unitId);
+      const place = t('read.at', { index: index + 1, total: doc.units.length }) + ' · ' + t('study.partPosition', {
+        index: item.passageIndex + 1, total: readingPassages(doc.units[index]!.text, doc.passageVersion ?? 1).length,
+      });
+      const label = t(item.step === 'note' ? 'read.preview' : 'read.draft');
+      return <li key={`${item.unitId}:${item.passageIndex}`}><span>{place}</span>
+        <button className="text-button" aria-label={`${label} · ${place}`} disabled={leaveDisabled} onClick={() => resumeStudy(item)}>{label}</button>
+      </li>;
+    })}</ul>
+  </details>;
   const voiceFor = (text: string) => voiceId || preferredVoice(voices, /[가-힣]/.test(text) ? 'ko' : 'en')?.id || voices[0]?.id || '';
   const retryAttempt = session?.relearning?.at(-1);
 
@@ -417,6 +442,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
           }}>{t(session?.step === 'note' ? 'read.preview' : session?.step === 'check' ? 'read.draft' : 'read.continue')}</button>}
         {latest && noteButton(latest, true)}
       </div>
+      {unfinishedList}
       {session && (session.step === 'check' || session.step === 'note') && unit && <details>
         <summary>{t('read.show')}</summary>
         {studySource}
@@ -432,7 +458,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
         <div className="pdf-position">
           <span>{t('read.at', { index: doc.units.indexOf(unit) + 1, total: doc.units.length })}</span>
           <PdfContents doc={doc} selected={unit.id} disabled={disabled} jump={unitId => run(async () => {
-            const value = await bridge.studySession({ type: 'pdf-section', documentId: doc.id, unitId });
+            const value = await bridge.studySession({ type: 'pdf-section', documentId: doc.id, unitId, answer });
             if (live.current) { setSaved(null); setWorkspace(value); }
           })} />
         </div> : <p className="study-location">{[
@@ -450,10 +476,12 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
         <div className="study-actions reading-actions">
           {previousPassageButton}
           {nextPassageButton ?? <button className="primary-button" disabled={disabled} onClick={() => finishReading(true)}>{t('read.stop')}</button>}
-          <button className="secondary-button" disabled={disabled} onClick={() => run(() => changeStep('check'))}>{t('study.tryQuestion')}</button>
+          <button className="secondary-button" disabled={disabled} onClick={() => run(() => changeStep(session.resumeStep ?? 'check'))}>{t(session.resumeStep === 'note' ? 'read.preview'
+            : session.resumeStep && (answer.trim() || session.unknown) ? 'read.draft' : 'study.tryQuestion')}</button>
           {(supportsAI || session.guide) && <button className="text-button explanation-toggle" disabled={disabled} aria-expanded={showExplanation} onClick={() => setShowExplanation(!showExplanation)}>{t(session.guide || aiAvailable ? 'read.guide' : 'ux.explain')}</button>}
           {!hasNextPassage && hasPreviousPassage && <span className="small-copy">{t('study.lastPassage')}</span>}
         </div>
+        {unfinishedList}
         {connectionHelp}
         {retryAttempt && <div className="study-relearning">
           <h3>{t('study.restartKnown')}</h3>
@@ -498,6 +526,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
         <div className="study-actions answer-actions">
           <button className="primary-button" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={navigationDisabled || !answer.trim()} onClick={completePassage}>{t(hasNextPassage ? 'ux.saveNext' : 'ux.saveFinish')}</button>
           <button className="text-button" disabled={disabled || !!drafts.error} onClick={() => run(() => changeStep('explain'))}>{t('read.toRead')}</button>
+          {laterButton}
           {supportsAI && <button className="secondary-button" disabled={disabled || !answer.trim()}
             aria-expanded={aiAvailable ? undefined : showExplanation}
             onClick={() => aiAvailable ? run(feedback) : setShowExplanation(!showExplanation)}>{t('study.answerFeedback')}</button>}
@@ -540,6 +569,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
             showSaved(await bridge.saveStudyNote(doc.id));
           })}>{t('study.saveNote')}</button>
           <button className="text-button" disabled={disabled} onClick={() => run(() => changeStep('check'))}>{t('study.editAnswer')}</button>
+          {laterButton}
         </div>
       </section> : <section className="study-turn study-complete">
         <div role="status"><h3>{t(saved?.updated ? 'ux.updated' : 'study.completed')}</h3></div>

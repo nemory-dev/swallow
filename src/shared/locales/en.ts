@@ -52,6 +52,8 @@ export const en = {
   "read.toRead": "Return to reading",
   "read.recorded": "Note saved for this passage.",
   "read.next": "Read next →",
+  "read.later": "Finish later, read next →",
+  "read.unfinished": "Unfinished passages · {count}",
   "read.savedEnd": "You saved a note for the last passage.",
   "read.hint": "Answering is optional.",
   "read.display": "Reading settings",
