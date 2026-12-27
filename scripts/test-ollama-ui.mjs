@@ -16,7 +16,7 @@ const server = createServer(async (req, res) => {
   let raw = ''; for await (const chunk of req) raw += chunk;
   const body = raw ? JSON.parse(raw) : undefined;
   requests.push({ path: req.url, body }); res.setHeader('Content-Type', 'application/json');
-  if (req.url === '/api/version') res.end('{"version":"0.40.4"}');
+  if (req.url === '/api/version') res.end('{"version":"0.40.26"}');
   else if (req.url === '/api/tags') res.end(JSON.stringify({ models: [{ name: 'ui-fixture:latest', model: 'ui-fixture:latest', digest: 'a'.repeat(64), size: 1024, details: { format: 'gguf', family: 'llama' } }] }));
   else if (req.url === '/api/show') res.end(JSON.stringify({ capabilities: ['completion'], details: { format: 'gguf' }, model_info: { 'general.architecture': 'llama', 'llama.context_length': 32768 } }));
   else if (req.url === '/api/chat') {

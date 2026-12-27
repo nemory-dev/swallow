@@ -111,7 +111,7 @@ describe('Ollama loopback 계약', () => {
     const stopped = await fixture(); stopped.server.closeAllConnections(); await new Promise<void>(resolve => stopped.server.close(() => resolve()));
     await expect(stopped.provider.streamResponse(request(stopped.provider.state.models[0]!.slug))).rejects.toThrow();
   });
-  it.each(['0.40.4', '0.40.7', '0.40.16'])('Ollama %s에서 로컬 모델만 선택하고 문맥 보호 옵션과 스키마를 보낸다', async version => {
+  it.each(['0.40.4', '0.40.7', '0.40.16', '0.40.26'])('Ollama %s에서 로컬 모델만 선택하고 문맥 보호 옵션과 스키마를 보낸다', async version => {
     const { provider, calls } = await fixture((req, res) => {
       if (req.url === '/api/version') { res.end(JSON.stringify({ version })); return true; }
       if (req.url !== '/api/tags') return false;

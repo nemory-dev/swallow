@@ -33,7 +33,7 @@ There is no public installer yet. The changes below apply only when running curr
 
 ### Local AI
 
-- Ollama 0.40.7 and 0.40.16 are supported. Other unverified versions are still blocked.
+- Ollama 0.40.7, 0.40.16 and 0.40.26 are supported. Other unverified versions are still blocked.
 
 ### Storage change and update caution
 

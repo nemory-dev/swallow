@@ -183,7 +183,7 @@ A failed Korean character check may trigger one regeneration from the same sourc
 
 Use an Ollama text model you have already installed. Enter `127.0.0.1` or `::1` and a port (default `11434`) in the local AI panel, connect and select a model. The address/model selection persists, but restarting does not automatically query the server or run inference.
 
-- Supported Ollama API contracts are **0.12.0 / 0.24.0 / 0.40.4 / 0.40.7 / 0.40.16** (0.40.7 and 0.40.16 from the current `main` source). Other versions are blocked pending compatibility verification; downgrading is not recommended.
+- Supported Ollama API contracts are **0.12.0 / 0.24.0 / 0.40.4 / 0.40.7 / 0.40.16 / 0.40.26** (0.40.7 and later from the current `main` source). Other versions are blocked pending compatibility verification; downgrading is not recommended.
 - The app checks GGUF text-model digest, completion, context and remote metadata before requests. Cloud, remote and unverifiable models and arbitrary server URLs are rejected. Builds up to 0.1.4 also reject image requests; the current `main` source sends a crop only for PDF figure questions, and only to a vision-capable model.
 - If the default `gemma4:12b` on Apple Silicon is listed as `safetensors` (MLX), Swallow needs a GGUF variant of that tag.
 - Requests send source/context/questions/answers to the selected local server. Failures, timeouts, invalid results and cancellation preserve existing records. No fallback to another provider or paid API occurs.

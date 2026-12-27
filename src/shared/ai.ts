@@ -7,6 +7,7 @@ export const OLLAMA_PROTOCOLS = [
   { version: '0.40.4', supportsContextControls: true },
   { version: '0.40.7', supportsContextControls: true },
   { version: '0.40.16', supportsContextControls: true },
+  { version: '0.40.26', supportsContextControls: true },
 ] as const;
 export const OLLAMA_PROTOCOL_VERSIONS = OLLAMA_PROTOCOLS.map(protocol => protocol.version);
 export const isOllamaModel = (model: string | null | undefined): boolean => !!model?.startsWith('ollama:');
