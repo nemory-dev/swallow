@@ -29,6 +29,10 @@ There is no public installer yet. The changes below apply only when running curr
 - On Windows, long scans are still processed in one pass and the import fails after 120 seconds. Split the file before importing.
 - Asking about a PDF figure also sends that crop to local Ollama. If the model cannot read images, Swallow answers from text only and says so. ChatGPT receives the crop only when you approve it for that question. Image support depends on the selected model.
 
+### Local AI
+
+- Ollama 0.40.7 and 0.40.16 are supported. Other unverified versions are still blocked.
+
 ### Storage change and update caution
 
 - The learning database moves from v3 to v4 to add study-note review schedules. First launch writes a `library.pre-note-reviews-v3.sqlite` backup in the same folder.
