@@ -110,9 +110,21 @@
 .add-details { margin-top:18px; font-size:12px; }
 .add-details > summary { cursor:pointer; }
 .document-dialog .source-input { min-height:150px; }
+/* One passage at a time: the page scrolls inside a frame that leaves room for the actions. */
+.pdf-frame { height:clamp(240px, calc(100dvh - 440px), 1000px); overflow:auto; border:1px solid var(--line); background:#e8e7e2; }
+.pdf-frame .pdf-page-preview { border:0; }
+.pdf-frame > .small-copy { padding:12px; }
+.pdf-frame + .small-copy { margin-top:16px; }
+.pdf-mark { position:absolute; background:#cfe3a8; mix-blend-mode:multiply; pointer-events:none; }
+@media (forced-colors:active) { .pdf-mark { background:none; border-inline-start:3px solid Highlight; } }
+.study-pdf:has(.pdf-frame) .pdf-reader { border-top:0; margin-top:0; padding-top:8px; }
+.pinned-actions { position:sticky; bottom:0; z-index:2; margin-bottom:12px; padding-block:8px; background:var(--paper); border-top:1px solid var(--line); }
+.adjustable-workspace .study-pane:has(.pinned-actions) { padding-bottom:0; scroll-padding-bottom:64px; }
+.study-pane:has(.pinned-actions)::after { content:''; display:block; height:24px; }
 @media (max-height: 800px) {
   .adjustable-workspace .study-pane { padding-block: 12px 22px; }
   .study-pane .document-heading { margin-block: 6px; font-size: 22px; }
+  .pdf-frame { height: max(240px, calc(100dvh - 425px)); }
   .study-pane .study-steps { padding-block: 5px; margin-block: 6px; }
   .study-pane .study-location, .study-turn > p, .study-turn > .study-question { margin-block: 6px; }
   .study-pane .field-label { margin-top: 6px; }

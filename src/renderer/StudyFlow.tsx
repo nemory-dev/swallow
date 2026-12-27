@@ -385,7 +385,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
           pane.current?.scrollTo({ top: 0 });
         }} />
     : doc.pdf && unit
-    ? mode === 'study' && <PdfPassageSource key={key} bridge={bridge} doc={doc} unit={unit} pending={disabled} count={passage.length}>
+    ? mode === 'study' && <PdfPassageSource key={key} bridge={bridge} doc={doc} unit={unit} pending={disabled} count={passage.length} start={passageStart}>
         {excerpt}
       </PdfPassageSource>
     : session?.step === 'explain'
@@ -410,7 +410,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
     {doc.webBlocks?.some(block => block.kind === 'rich') && <p className="source-capture-help">{t('ux.captureHelp')}</p>}
     <section className="translation-source-view" hidden={mode !== 'translate'}>
       <h3>{t('ux.translationSource')}</h3>
-      {doc.pdf ? mode === 'translate' && <PdfPassageSource key={`${translationUnit.id}:${translationStart}`} bridge={bridge} doc={doc} unit={translationUnit} pending={disabled} count={translationText.length}>
+      {doc.pdf ? mode === 'translate' && <PdfPassageSource key={`${translationUnit.id}:${translationStart}`} bridge={bridge} doc={doc} unit={translationUnit} pending={disabled} count={translationText.length} start={translationStart}>
         {translationSource}
       </PdfPassageSource> : translationSource}
       {session?.step === 'explain' && <div className="study-actions">{previousPassageButton}{nextPassageButton}</div>}
@@ -483,9 +483,6 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
       ].filter(Boolean).join(' · ')}</p>}
 
       {session.step === 'explain' ? <section className="study-turn">
-        {mode === 'study' && bridge.studyPdfCopy && doc.pdf && !doc.pdf.pages.some(p => p.segments) &&
-          <div className="pdf-copy"><button className="secondary-button" disabled={disabled} onClick={() => run(() => bridge.studyPdfCopy!(doc.id))}>
-            {t('pdf.copy')}</button><span className="small-copy">{t('pdf.copyHelp')}</span></div>}
         {studySource}
         {concept && concept.units.length > 1 && <details className="concept-focus">
           <summary>{t('concept.focus')}</summary>
@@ -499,7 +496,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
             {concept.units.map((item, i) => <option key={item.id} value={item.id}>{i + 1} · {item.text.replace(/\s+/g,' ').slice(0,60)}</option>)}
           </select>
         </details>}
-        <div className="study-actions reading-actions">
+        <div className={'study-actions reading-actions' + (doc.pdf && !concept ? ' pinned-actions' : '')}>
           {previousPassageButton}
           {nextPassageButton ?? <button className="primary-button" disabled={disabled} onClick={() => finishReading(true)}>{t('read.stop')}</button>}
           <button className="secondary-button" disabled={disabled} onClick={() => run(() => changeStep(session.resumeStep ?? 'check'))}>{t(session.resumeStep === 'note' ? 'read.preview'
@@ -508,6 +505,9 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
           {!hasNextPassage && hasPreviousPassage && <span className="small-copy">{t('study.lastPassage')}</span>}
         </div>
         {unfinishedList}
+        {mode === 'study' && bridge.studyPdfCopy && doc.pdf && !doc.pdf.pages.some(p => p.segments) &&
+          <div className="pdf-copy"><button className="secondary-button" disabled={disabled} onClick={() => run(() => bridge.studyPdfCopy!(doc.id))}>
+            {t('pdf.copy')}</button><span className="small-copy">{t('pdf.copyHelp')}</span></div>}
         {connectionHelp}
         {retryAttempt && <div className="study-relearning">
           <h3>{t('study.restartKnown')}</h3>

@@ -56,6 +56,22 @@ export async function processPdf() { setInterval(()=>{},1000); process.stdout.wr
     await expect(ocrLanguages(root)).rejects.toMatchObject({ code: 'resources' });
     expect(await readdir(root)).toEqual([]);
   });
+  it('쪽 안의 글자 위치를 회전까지 반영한 비율로 돌려준다', async () => {
+    const first = await worker('text', fixture('diagram.pdf'), 1);
+    expect(first.ok).toBe(true);
+    expect(first.value.map(item => item[0]).join(' ')).toContain('Water moves');
+    const rotated = await worker('text', fixture('rotated.pdf'), 1);
+    expect(rotated.value.length).toBeGreaterThan(0);
+    for (const [text, x, y, w, h] of [...first.value, ...rotated.value]) {
+      expect(text.trim()).not.toBe('');
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0); expect(Math.min(w, h)).toBeGreaterThan(0);
+      expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(1.0001);
+    }
+    // Reading order runs down the upright page.
+    expect(first.value[0][2]).toBeLessThan(first.value.at(-1)[2]);
+    expect(await worker('text', fixture('diagram.pdf'), 99)).toMatchObject({ ok: false, error: 'request' });
+    expect(await worker('text', fixture('diagram.pdf'))).toMatchObject({ ok: false, error: 'request' });
+  }, 30_000);
   it('텍스트 추출과 crop/회전 렌더를 같은 JSON 계약으로 처리한다', async () => {
     const result = await worker('inspect', fixture('diagram.pdf'));
     expect(result).toMatchObject({ code: 0, ok: true });

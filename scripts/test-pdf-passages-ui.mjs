@@ -39,6 +39,22 @@ async function visiblePage(number) {
   }, number);
   assert.equal(await reader().count(), 1, 'Only the active mode should mount a visible PDF reader');
 }
+// The marked lines are in view, and moving on never needs scrolling.
+async function checkMarkedPassage() {
+  await reader().locator('.pdf-mark').first().waitFor();
+  await page.waitForFunction(() => {
+    const frame = [...document.querySelectorAll('.pdf-frame')].find(el => el.checkVisibility())?.getBoundingClientRect();
+    const mark = document.querySelector('.pdf-mark')?.getBoundingClientRect();
+    return frame && mark && mark.top >= frame.top && mark.bottom <= frame.bottom;
+  });
+}
+async function checkPinnedActions() {
+  const at = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    return { frame: box('.pdf-frame').bottom, top: box('.pinned-actions').top, bottom: box('.pinned-actions').bottom, height: innerHeight };
+  });
+  assert.ok(at.frame <= at.top && at.bottom <= at.height, JSON.stringify(at));
+}
 async function snapshot(name) {
   await reader().locator('.pdf-page-preview').scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(output, name + '.png') });
@@ -81,6 +97,11 @@ try {
   assert.equal(visible, true, 'The current passage must show its original diagram without opening a hidden PDF disclosure');
   await visiblePage(1);
   await checkPageLayout('.study-turn');
+  await checkMarkedPassage(); await checkPinnedActions();
+  await page.setViewportSize({ width: 1000, height: 680 });
+  await checkMarkedPassage(); await checkPinnedActions();
+  await page.screenshot({ path: join(output, 'minimum-window.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('.study-original:visible > summary').click();
   await page.locator('.study-source:visible').waitFor();
   const typography = await page.locator('.study-source').first().evaluate(el => {
@@ -98,9 +119,10 @@ try {
   const initialWorkspace = await workspace(imported.id);
   await reader().getByRole('button', { name: '다음 쪽', exact: true }).click();
   await visiblePage(2);
+  assert.equal(await reader().locator('.pdf-mark').count(), 0, 'Another page must not show the mark of the current passage');
   assert.deepEqual(await workspace(imported.id), initialWorkspace);
   await reader().getByRole('button', { name: '학습 구간 1쪽으로', exact: true }).click();
-  await visiblePage(1);
+  await visiblePage(1); await checkMarkedPassage();
   await reader().getByRole('button', { name: '그림·페이지 확대 ↗', exact: true }).click();
   await page.getByRole('slider', { name: 'PDF 확대 비율' }).fill('200');
   await page.screenshot({ path: join(output, 'zoom.png') });
@@ -168,6 +190,7 @@ try {
   await page.getByRole('button', { name: '번역', exact: true }).first().click();
   await visiblePage(1);
   await checkPageLayout('.translation-source-view');
+  await checkMarkedPassage();
   assert.equal(await page.locator('.pdf-reader').count(), 1, 'Hidden study mode must not mount a duplicate reader');
   await page.locator('.translation-saved > summary').click();
   assert.match(await page.locator('.translation-current').innerText(), /저수지 A에서 탱크 B/);
@@ -208,7 +231,7 @@ try {
   await reader().getByRole('button', { name: '다음 쪽', exact: true }).click();
   await visiblePage(2);
   await page.locator('.study-pdf > summary').click();
-  await nextPassage(); await visiblePage(1);
+  await nextPassage(); await visiblePage(1); await checkMarkedPassage();
   const second = (await workspace(longId)).session;
   assert.equal(second.unitId, first.unitId);
   assert.equal(second.passageIndex, first.passageIndex + 1);
@@ -219,6 +242,8 @@ try {
   await page.getByRole('button', { name: '읽기', exact: true }).click();
   await visiblePage(1);
   await importPdf('scan.pdf'); await visiblePage(1); await snapshot('scan');
+  await reader().getByText('지금 읽을 부분의 위치를 찾지 못해', { exact: false }).waitFor();
+  assert.equal(await reader().locator('.pdf-mark').count(), 0);
   const scanState = await state();
   assert.equal(scanState.library.documents.find(doc => doc.id === scanState.library.activeDocumentId)?.pdf.pages[0].method, 'ocr');
   await importPdf('blank.pdf', false);

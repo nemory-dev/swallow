@@ -113,6 +113,13 @@ await usingApp(async ({ app, page }) => {
     await page.locator('.add-button').click();
     await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: name.replace('.pdf', ''), exact: true }).waitFor();
+    if (name === 'diagram.pdf') {
+      const marks = await page.evaluate(async () => {
+        const { library } = await window.swallow.getState(), doc = library.documents.find(item => item.id === library.activeDocumentId);
+        return window.swallow.pdfPassage(doc.id, doc.units[0].start, doc.units[0].end);
+      });
+      assert.ok(marks.length > 0, 'The packaged PDF worker must locate a passage on its page.');
+    }
     // Verify the diagram in free reading and the scan in the default reading view.
     if (name === 'diagram.pdf') await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
     await waitForPdfImage(page);

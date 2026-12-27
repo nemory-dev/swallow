@@ -8,7 +8,7 @@ This guide covers Mac `v0.1.4-beta.1` and Windows `v0.1.4-windows-beta.1` (app v
 
 ## PDF figures and folders
 
-PDF study passages show the full original page containing that passage below the text. Select the page to enlarge it. Translation and the recall source disclosure also include the page. Moving to another passage returns the preview to its linked page; browsing PDF pages does not move the study position. Existing imported PDFs work when their saved originals remain available. Figures are not individually cropped or sent to AI. If a page fails to load, check the saved original and retry.
+When you read a PDF without table and paragraph structure one part at a time, the original page opens first, scrolls to the part to read now and shades it. Select the page to enlarge it. If the position cannot be found, as on scanned pages, the page is shown without shading. Translation and the recall source disclosure also include the page. Moving to another passage returns the preview to its linked page; browsing PDF pages does not move the study position. Existing imported PDFs work when their saved originals remain available. Figures are not individually cropped or sent to AI. If a page fails to load, check the saved original and retry.
 
 Choose a study folder before importing a PDF or text file. Use **Change folder** beside a document to move it later. **Collapse library** and **Expand library** show the current action. These operations preserve the source, translations, answers and notes.
 

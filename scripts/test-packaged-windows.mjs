@@ -297,6 +297,12 @@ async function uiSmoke(app, temporary, fixtures, output, absent) {
     await page.locator('.add-button').click();
     await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: 'diagram', exact: true }).waitFor();
+    const marks = await page.evaluate(async () => {
+      const { library } = await window.swallow.getState(), doc = library.documents.find(item => item.id === library.activeDocumentId);
+      return window.swallow.pdfPassage(doc.id, doc.units[0].start, doc.units[0].end);
+    });
+    assert.ok(marks.length > 0, 'The packaged PDF worker must locate a passage on its page.');
+    runtimeChecks.push('PDF passage position');
     await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
     await page.locator('.pdf-page-preview img').waitFor();
     await page.waitForFunction(() => { const image = document.querySelector('.pdf-page-preview img'); return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0; });

@@ -174,9 +174,34 @@ async function figureAnchors(page, tree, pdf) {
   });
 }
 
+// Text runs as fractions of the upright, cropped page. Never includes page images.
+async function textItems(page, pdf) {
+  const view = page.getViewport({ scale: 1 }), result = [];
+  if (!(view.width > 0) || !(view.height > 0)) fail('pageSize');
+  const scale = Math.hypot(view.transform[0], view.transform[1]);
+  const clamp = value => Math.min(1, Math.max(0, value));
+  let size = 0;
+  for (const item of (await page.getTextContent()).items) {
+    if (typeof item.str !== 'string' || !item.str.trim()) continue;
+    const [a, b, c, d, x, y] = pdf.Util.transform(view.transform, item.transform);
+    const along = Math.hypot(a, b) || 1, up = Math.hypot(c, d), width = item.width * scale;
+    const xs = [], ys = [];
+    for (const [w, h] of [[0, -.22], [width, -.22], [0, .78], [width, .78]]) {
+      xs.push(x + a / along * w + c * h); ys.push(y + b / along * w + d * h);
+    }
+    const left = clamp(Math.min(...xs) / view.width), top = clamp(Math.min(...ys) / view.height);
+    const box = [left, top, clamp(Math.max(...xs) / view.width) - left, clamp(Math.max(...ys) / view.height) - top];
+    if (!up || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0) continue;
+    size += item.str.length + 60;
+    if (size > 1_800_000) fail('textLimit');
+    result.push([item.str, ...box.map(value => Math.round(value * 1e5) / 1e5)]);
+  }
+  return result;
+}
+
 export async function processPdf(command, path, pageNumber) {
-  if (!['inspect', 'render', 'structure', 'figures', 'links'].includes(command) || typeof path !== 'string' ||
-      (command === 'render' && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 600))) fail('request');
+  if (!['inspect', 'render', 'text', 'structure', 'figures', 'links'].includes(command) || typeof path !== 'string' ||
+      (['render', 'text'].includes(command) && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 600))) fail('request');
   let bytes;
   try {
     const info = await stat(path);
@@ -230,6 +255,10 @@ export async function processPdf(command, path, pageNumber) {
         result.push(blocks);
       }
       return result;
+    }
+    if (command === 'text') {
+      if (pageNumber > document.numPages) fail('request');
+      return await textItems(await document.getPage(pageNumber), pdf);
     }
     if (command === 'render') {
       if (pageNumber > document.numPages) fail('request');

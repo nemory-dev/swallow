@@ -226,6 +226,7 @@ else {
     registerHandler('save-pdf-card', input => service.savePdfCard(input as import('../src/shared/types.js').PdfCardInput));
     registerHandler('pdf-resources', id => pdfStore.resources(getDocument(service.getState().library, id as string)));
     registerHandler('pdf-figures', id => pdfStore.figures(getDocument(service.getState().library, id as string)));
+    registerHandler('pdf-passage', (id, start, end) => pdfStore.passage(getDocument(service.getState().library, id as string), start as number, end as number));
     registerHandler('render-pdf-page', (documentId, page) => {
       const doc = getDocument(service.getState().library, documentId as string);
       if (!doc.pdf?.pages.some(value => value.page === page)) throw new Error('PDF 페이지를 찾을 수 없습니다.');

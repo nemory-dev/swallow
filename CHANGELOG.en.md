@@ -18,6 +18,7 @@ There is no public installer yet. The changes below apply only when running curr
 
 ### PDF tables and passages
 
+- When you read a PDF without table and paragraph structure one part at a time, the original page **shades the part to read now** and scrolls to it. The page sits in a frame that fits the window, and the previous and next buttons stay pinned below. If the position cannot be found, as on scanned pages, the page is shown without shading.
 - PDF passages show the original page first and collapse the extracted text, which expands if the page cannot load. This reduces confusion when table rows and columns are mixed in extracted text.
 - **Create a study copy with tables and paragraphs** keeps the existing document and adds a new one. It uses tagged PDF structure to restore table headers, empty cells and rows, splits passages by heading and paragraph, and supports hiding columns, revealing rows and jumping to pages and sections.
 - PDFs with unclear structure, scanned images and very long rows use the previous handling. Spaces across Korean line breaks are estimated; compare with the original.

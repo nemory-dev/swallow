@@ -4,6 +4,7 @@ import { mkdir, open, link, writeFile, readFile, rename, rm, lstat, readdir } fr
 import { join } from 'node:path';
 import { scanFigures, scanSource, type ScanPage, validScan } from '../src/learning/pdf-scan.js';
 import { MAX_PDF_BYTES, MAX_PDF_PAGES, pdfSource } from '../src/learning/pdf.js';
+import { passageBoxes, type PdfBox, type PdfTextItem } from '../src/learning/pdf-position.js';
 import type { AddDocumentInput, PdfFigure, PdfPage, PdfResources, StudyDocument } from '../src/shared/types.js';
 
 export interface PdfLaunch { command: string; args: string[]; env?: NodeJS.ProcessEnv; resultFd: 3 }
@@ -237,6 +238,28 @@ export class PdfStore {
       void data.catch(() => { if (this.figureCache?.data === data) this.figureCache = undefined; });
     }
     return locateFigures(doc, await this.figureCache.data);
+  }
+  private readonly textCache = new Map<string, Promise<PdfTextItem[]>>();
+  /** Where a passage sits on its page. Empty when the page has no usable text positions. */
+  async passage(doc: StudyDocument, start: number, end: number): Promise<PdfBox[]> {
+    const page = doc.pdf?.pages.find(p => start >= p.start && end <= p.end);
+    if (!doc.pdf || !page || !Number.isInteger(start) || !Number.isInteger(end) || start >= end) throw new Error('PDF에서 찾을 위치가 잘못되었습니다.');
+    if (page.method !== 'text' || page.scan || !this.structureWorker) return [];
+    const { assetId } = doc.pdf, worker = this.structureWorker, key = `${assetId}:${page.page}`;
+    let items = this.textCache.get(key);
+    if (!items) {
+      const path = this.path(assetId);
+      items = verifyAsset(path, assetId).then(() => runPdfHelper(worker, ['text', path, String(page.page)], undefined, 20_000))
+        .then(value => (Array.isArray(value) ? value : []).filter((item): item is PdfTextItem => Array.isArray(item) && item.length === 5 && typeof item[0] === 'string' &&
+          item.slice(1).every(n => typeof n === 'number' && n >= 0 && n <= 1)));
+      this.textCache.set(key, items);
+      while (this.textCache.size > 4) this.textCache.delete(this.textCache.keys().next().value!);
+      void items.catch(() => { if (this.textCache.get(key) === items) this.textCache.delete(key); });
+    }
+    // The app adds this heading to untagged pages; it is not printed on the page.
+    const heading = page.segments ? 0 : `# PDF ${page.page}쪽\n\n`.length;
+    const from = Math.max(start, page.start + heading);
+    return passageBoxes(await items, doc.source.slice(from, end), (from - page.start) / (page.end - page.start));
   }
   private rendering: Promise<unknown> = Promise.resolve();
   private pending = 0;

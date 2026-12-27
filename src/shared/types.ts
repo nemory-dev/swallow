@@ -263,6 +263,7 @@ export interface SwallowBridge {
   importDocument(folderId?: string | null): Promise<void>;
   cancelImport(): Promise<void>;
   onImportState(listener: (state: PdfImportState) => void): () => void;
+  pdfPassage?(documentId: string, start: number, end: number): Promise<import('../learning/pdf-position.js').PdfBox[]>;
   renderPdfPage(documentId: string, page: number): Promise<string>;
   fetchDocumentUrl(url: string, responseId?: string): Promise<ImportedDocument>;
   getSpeechVoices(): Promise<SpeechVoice[]>;

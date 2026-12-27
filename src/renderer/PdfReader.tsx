@@ -3,6 +3,7 @@ import { useLanguage } from './LanguageContext.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReadingUnit, StudyDocument, SwallowBridge, VisualEvidence } from '../shared/types.js';
 import { unitPage } from '../learning/pdf.js';
+import type { PdfBox } from '../learning/pdf-position.js';
 import { useUpdatePreparation } from './update-preparation.js';
 
 export function VisualEvidenceList({ evidence, onPage, responseLanguage = 'ko' }: { evidence?: VisualEvidence[]; onPage: (page: number) => void; responseLanguage?: AppLanguage }) {
@@ -14,9 +15,11 @@ export function VisualEvidenceList({ evidence, onPage, responseLanguage = 'ko' }
   </div>)}</div>;
 }
 
-export function PdfPassageSource({ bridge, doc, unit, pending, children, count }: {
+export function PdfPassageSource({ bridge, doc, unit, pending, children, count, start }: {
   bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; pending: boolean;
   children: ReactNode; count: number;
+  /** Where the passage begins in the source. Given only when one passage is read at a time. */
+  start?: number;
 }) {
   const { t } = useLanguage();
   const [showText, setShowText] = useState(false);
@@ -30,8 +33,9 @@ export function PdfPassageSource({ bridge, doc, unit, pending, children, count }
   return <>
     <details className="study-pdf" open>
       <summary>{t('study.pdfSource', { page })}</summary>
-      <p className="small-copy">{t('pdf.passageFiguresHelp')}</p>
-      <PdfReader bridge={bridge} doc={doc} unit={unit} requestedPage={null} pending={pending} onPageError={revealText} />
+      {start === undefined && <p className="small-copy">{t('pdf.passageFiguresHelp')}</p>}
+      <PdfReader bridge={bridge} doc={doc} unit={unit} requestedPage={null} pending={pending} onPageError={revealText}
+        passageStart={start} passageEnd={start === undefined ? undefined : start + count} />
     </details>
     <details className="study-original" open={showText} onToggle={event => setShowText(event.currentTarget.open)}>
       <summary>{t('pdf.extractedPassage', { page, count })}</summary>
@@ -52,9 +56,9 @@ export function PdfOriginal({ collapsed, ...props }: React.ComponentProps<typeof
   </details>;
 }
 
-export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageError }: {
+export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageError, passageStart, passageEnd }: {
   bridge: SwallowBridge; doc: StudyDocument; unit: ReadingUnit; requestedPage: { page: number } | null; pending: boolean;
-  onPageError?: () => void;
+  onPageError?: () => void; passageStart?: number; passageEnd?: number;
 }) {
   const { t, formatNumber, errorText, localizeText } = useLanguage();
   const currentPage = unitPage(doc, unit)!.page;
@@ -69,6 +73,10 @@ export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageErr
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [boxes, setBoxes] = useState<PdfBox[]>();
+  const framed = passageStart !== undefined && passageEnd !== undefined;
+  const marks = framed && page === currentPage ? boxes : undefined;
   const metadata = doc.pdf!.pages[page - 1]!;
   const noteKey = `swallow.pdf-note.${doc.id}.${page}`;
   useEffect(() => { if (error && page === currentPage) onPageError?.(); }, [error, page, currentPage, onPageError]);
@@ -90,6 +98,28 @@ export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageErr
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [bridge, doc.id, page, retry]);
+  useEffect(() => {
+    let live = true;
+    setBoxes(undefined);
+    if (passageStart === undefined || passageEnd === undefined) return;
+    // A missing position never blocks reading: the page is still shown from the top.
+    void (bridge.pdfPassage?.(doc.id, passageStart, passageEnd) ?? Promise.resolve([])).catch(() => [])
+      .then(value => { if (live) setBoxes(value); });
+    return () => { live = false; };
+  }, [bridge, doc.id, passageStart, passageEnd]);
+  const showPassage = useCallback(() => {
+    const pane = frame.current, img = pane?.querySelector('img');
+    if (!pane || !img?.complete) return;
+    pane.scrollTop = marks?.length ? Math.min(...marks.map(box => box[1])) * img.clientHeight - 24 : 0;
+  }, [marks]);
+  // Resizing the window or a side panel rescales the page, so the old scroll offset no longer fits.
+  useEffect(() => {
+    showPassage();
+    if (!frame.current) return;
+    const observer = new ResizeObserver(showPassage);
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [showPassage, image]);
   function editNote(value: string) {
     setNote(value); setNoteError(null);
     try { localStorage.setItem(noteKey, value); }
@@ -105,19 +135,24 @@ export function PdfReader({ bridge, doc, unit, requestedPage, pending, onPageErr
     } catch (cause) { setNoteError(errorText(cause, 'errors.noteSave')); throw cause; }
     finally { savingRef.current = false; setSaving(false); }
   }
+  const preview = image && <button className="pdf-page-preview" aria-label={t('pdf.zoomPage', { page })} onClick={() => { setZoom(100); dialog.current?.showModal(); }}>
+    <img src={image} alt={t('pdf.pageAlt', { page })} onLoad={showPassage} />
+    {marks?.map(([x, y, w, h], i) => <span key={i} className="pdf-mark" aria-hidden="true" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />)}
+  </button>;
   return <section className="pdf-reader" id="pdf-reader" aria-label={t('pdf.region')}>
     <div className="pdf-toolbar"><strong>{t('pdf.position', { page, total: doc.pdf!.pages.length })}</strong>
+      <div className="pdf-navigation">
+      <button className="secondary-button" aria-label={t('pdf.previous')} title={t('pdf.previous')} disabled={page <= 1 || loading || saving} onClick={() => setPage(page - 1)}>‹</button>
+      <input aria-label={t('pdf.pageNumber')} type="number" min={1} max={doc.pdf!.pages.length} value={page} disabled={loading || saving} onChange={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 1 && value <= doc.pdf!.pages.length) setPage(value); }} />
+      <button className="secondary-button" aria-label={t('pdf.next')} title={t('pdf.next')} disabled={page >= doc.pdf!.pages.length || loading || saving} onClick={() => setPage(page + 1)}>›</button>
+      {page !== currentPage && <button className="text-button" disabled={loading || saving} onClick={() => setPage(currentPage)}>{t('pdf.backToPassage', { page: currentPage })}</button>}
+      </div>
       <button className="text-button" disabled={!image} onClick={() => { setZoom(100); dialog.current?.showModal(); }}>{t('pdf.zoom')} ↗</button>
     </div>
-    <div className="pdf-navigation">
-      <button className="secondary-button" disabled={page <= 1 || loading || saving} onClick={() => setPage(page - 1)}>{t('pdf.previous')}</button>
-      <label>{t('pdf.pageLabel')} <input aria-label={t('pdf.pageNumber')} type="number" min={1} max={doc.pdf!.pages.length} value={page} disabled={loading || saving} onChange={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 1 && value <= doc.pdf!.pages.length) setPage(value); }} /></label>
-      <button className="secondary-button" disabled={page >= doc.pdf!.pages.length || loading || saving} onClick={() => setPage(page + 1)}>{t('pdf.next')}</button>
-      {page !== currentPage && <button className="text-button" disabled={loading || saving} onClick={() => setPage(currentPage)}>{t('pdf.backToPassage', { page: currentPage })}</button>}
-    </div>
-    {loading && <p role="status" className="small-copy">{t('pdf.loading')}</p>}
+    {loading && !framed && <p role="status" className="small-copy">{t('pdf.loading')}</p>}
     {error && <p className="inline-error" role="alert">{localizeText(error)} <button className="text-button" onClick={() => setRetry(value => value + 1)}>{t('pdf.retry')}</button></p>}
-    {image && <button className="pdf-page-preview" aria-label={t('pdf.zoomPage', { page })} onClick={() => { setZoom(100); dialog.current?.showModal(); }}><img src={image} alt={t('pdf.pageAlt', { page })} /></button>}
+    {framed ? !error && <div className="pdf-frame" ref={frame}>{loading && <p role="status" className="small-copy">{t('pdf.loading')}</p>}{preview}</div> : preview}
+    {framed && marks && image && <p className="small-copy">{t(marks.length ? 'pdf.marked' : 'pdf.unmarked')}</p>}
     <p className="small-copy">{metadata.method === 'ocr' ? t('pdf.ocrHelp') : metadata.method === 'empty' ? t('pdf.emptyHelp') : t('pdf.textHelp')} {t('pdf.passagePage', { page: currentPage })}</p>
     <details className="pdf-note"><summary>{t('pdf.figureNote')}</summary><p className="small-copy">{t('pdf.figureNoteHelp')}</p>
       {noteError && <p className="inline-error" role="alert">{errorText(new Error(noteError))}</p>}<textarea lang="" aria-label={t('pdf.noteLabel', { page })} value={note} maxLength={3000} disabled={saving || pending} onChange={event => editNote(event.target.value)} />

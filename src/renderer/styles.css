@@ -291,9 +291,10 @@ select { width: 100%; font-size: 13px; }
 .pdf-reader { border-block: 1px solid var(--line); padding-block: 18px; margin-block: 18px 26px; }
 .pdf-toolbar, .pdf-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .pdf-toolbar { justify-content: space-between; font-size: 12px; margin-bottom: 12px; }
-.pdf-navigation { margin-bottom: 12px; font-size: 11px; }
-.pdf-navigation input { width: 65px; padding: 6px; margin-left: 5px; }
-.pdf-page-preview { display: block; width: 100%; padding: 0; background: #e8e7e2; border: 1px solid var(--line); cursor: zoom-in; }
+.pdf-navigation { gap: 6px; font-size: 11px; }
+.pdf-navigation .secondary-button { padding: 5px 12px; font-size: 15px; line-height: 1.2; }
+.pdf-navigation input { width: 65px; padding: 6px; }
+.pdf-page-preview { position: relative; display: block; width: 100%; padding: 0; background: #e8e7e2; border: 1px solid var(--line); cursor: zoom-in; }
 .pdf-page-preview img { display: block; width: 100%; height: auto; }
 .study-pdf .pdf-reader { margin-block: 10px 0; padding-block: 12px; }
 .pdf-note { margin-top: 16px; font-size: 12px; }
