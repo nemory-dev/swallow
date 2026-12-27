@@ -8,12 +8,12 @@ Swallow is a **free, open-source desktop learning app**. Read a short passage, r
 
 | Download | Supported devices | Installation |
 | --- | --- | --- |
-| **[Windows beta 0.1.4 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | Extract the entire ZIP and run `Swallow.exe` |
-| **[Mac beta 0.1.4 DMG](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/SHA256SUMS.txt) | macOS 15+ · Apple Silicon (M1 or later) | Open the DMG and copy the app to Applications |
+| **[Windows beta 0.1.5 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | Extract the entire ZIP and run `Swallow.exe` |
+| **[Mac beta 0.1.5 DMG](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/Swallow-0.1.5-beta.1-macOS-arm64-unsigned.dmg)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/SHA256SUMS.txt) | macOS 15+ · Apple Silicon (M1 or later) | Open the DMG and copy the app to Applications |
 
 Running a packaged app does not require Node.js, npm or source code. GitHub’s **Code → Download ZIP** and release **Source code** archives are not installers. The [project website](https://nemory-dev.github.io/swallow/) has screenshots and Korean installation instructions; English instructions are below and in the [Windows guide](docs/en/windows-preview.md).
 
-Both platform betas have app version `0.1.4-beta.1` and optional [ChatGPT plan connection](docs/en/chatgpt-beta.md). Windows builds are unsigned. Mac builds have no Developer ID signature or Apple notarization. Automatic updates are not available. Windows CI covers synthetic ChatGPT authentication, OS credential protection, storage and PDF tests; **this version’s real Windows PC login/inference and speaker/headphone playback remain unverified**.
+Both platform betas have app version `0.1.5-beta.1` and optional [ChatGPT plan connection](docs/en/chatgpt-beta.md). Windows builds are unsigned. Mac builds have no Developer ID signature or Apple notarization. Automatic updates are not available. Windows CI covers synthetic ChatGPT authentication, OS credential protection, storage and PDF tests; **this version’s real Windows PC login/inference and speaker/headphone playback remain unverified**.
 
 ## What you can do
 
@@ -39,12 +39,12 @@ iOS and Android releases are planned subject to platform development and testing
 
 Requires **macOS 15.0+ and Apple Silicon**. There is no Intel Mac installer. The configured minimum is macOS 15.0; the tested device runs macOS 15.6.1 on M1 Pro. Other OS/device combinations are not verified. Packaged apps do not require Node, npm, Xcode or a source checkout. Ollama is needed only if you choose local AI.
 
-The 0.1.4 beta includes Electron 44.10.1 and Node.js 24.22.1. Each release’s `BUILD-INFO.json` and `VERIFICATION-macOS-ko.md` (Korean) describe the build and what was tested. Real ChatGPT account login, inference and web search, and Mac Keychain recovery are not verified for this release. See the [changelog](CHANGELOG.en.md) for new features and differences from earlier versions.
+The 0.1.5 beta includes Electron 44.10.1 and Node.js 24.22.1. Each release’s `BUILD-INFO.json` and `VERIFICATION-macOS-ko.md` (Korean) describe the build and what was tested. Real ChatGPT account login, inference and web search, and Mac Keychain recovery are not verified for this release. See the [changelog](CHANGELOG.en.md) for new features and differences from earlier versions.
 
-1. Download the official [`Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/Swallow-0.1.4-beta.1-macOS-arm64-unsigned.dmg).
-2. Quit Swallow with `⌘Q`. If you have learning records, press `⌘⇧G` in Finder, go to `~/Library/Application Support/`, and copy the entire **Swallow** folder to a safe local location. If you set `SWALLOW_DATA_DIR`, copy that folder. See [Storage, backup and deletion](#storage-backup-and-deletion) for details.
+1. Download the official [`Swallow-0.1.5-beta.1-macOS-arm64-unsigned.dmg`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/Swallow-0.1.5-beta.1-macOS-arm64-unsigned.dmg).
+2. Quit Swallow with `⌘Q`. If you have learning records, press `⌘⇧G` in Finder, go to `~/Library/Application Support/`, and copy the entire **Swallow** folder to a safe local location. If you set `SWALLOW_DATA_DIR`, copy that folder. See [Storage, backup and deletion](#storage-backup-and-deletion) for details. **0.1.5 changes the learning database format; returning to 0.1.4 or earlier requires this copy.**
 3. Open the DMG and drag **Swallow.app** into **Applications**. Choose **Replace** if Finder finds an existing copy. Confirm any installation permission yourself.
-4. Eject the Swallow disk image in Finder. If you upgraded, select Swallow in **Applications** and press `⌘I` (**Get Info**) to confirm version `0.1.4-beta.1`.
+4. Eject the Swallow disk image in Finder. If you upgraded, select Swallow in **Applications** and press `⌘I` (**Get Info**) to confirm version `0.1.5-beta.1`.
 5. Read the security guidance below, then open **Applications → Swallow**. If you upgraded, check that your existing documents and study notes are available. For a fresh installation, follow [Your first study session](#your-first-study-session).
 
 ### macOS security warnings
@@ -57,7 +57,7 @@ For a file from the official repository, if macOS says it cannot verify the deve
 
 ### Check the downloaded file
 
-To verify the download, save [`SHA256SUMS.txt`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-beta.1/SHA256SUMS.txt) in the same folder as the DMG. If you used the default Downloads folder, run these commands in Terminal.
+To verify the download, save [`SHA256SUMS.txt`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/SHA256SUMS.txt) in the same folder as the DMG. If you used the default Downloads folder, run these commands in Terminal.
 
 ```sh
 cd ~/Downloads
@@ -100,15 +100,13 @@ For an existing checkout, start with `npm ci` in its directory. Installation use
 
 No login or Ollama installation is needed. If the interface is Korean, choose **언어 설정 → 앱 표시 언어 → 영어** first.
 
-1. Choose **Start with a short sample document →**, then **Start studying**.
-2. Expand the source passage, read it and continue to the question.
-3. Write your answer, select **Save answer and view study note**, then **Save study note**.
+1. Choose **Read a sample**. The source opens right away.
+2. Read it and select **Answer in my own words**. You can also keep reading without answering.
+3. Write your answer, then select **More → Preview study note → Save study note**.
 4. Confirm **You studied one part and saved a note.** and one saved study note.
 5. Fully quit and reopen the app. Confirm that the document, answer and note remain. For source runs, reopen with `npm start`.
 
 You can connect optional AI after this first session.
-
-These steps describe the 0.1.4 installers. Current `main` source contains an unreleased reading-first interface with different labels (for example **Read a sample**, **Answer in my own words** and **Preview study note**), and it upgrades the learning store to a version that 0.1.4 cannot open. Before running source against existing data, read the [unreleased changes](CHANGELOG.en.md#unreleased--main-source) and back up your data folder.
 
 ## Development and browser preview
 
@@ -152,9 +150,9 @@ For help, include the app/Node/npm versions, OS/CPU, reproduction steps and sani
 
 ## Learning and translation
 
-Import text, Markdown, a public URL or PDF. **Start studying** begins with a short source passage. With AI connected, you can request an explanation, simpler wording or an example. Answer the question in your own words. Returning for another explanation preserves your answer. Saving a study note records the source or explanation, your answer, unresolved questions and citations; the same passage updates its existing note. Continue to another part or finish for now, then resume later.
+Import text, Markdown, a public URL or PDF. A document opens straight to the source at your last position. **Finish later, read next** lets you keep reading without finishing an answer, and **Unfinished passages** brings you back. With AI connected, you can request an explanation, simpler wording or an example. Answer the question in your own words. Returning for another explanation preserves your answer. Saving a study note records the source or explanation, your answer, unresolved questions and citations; the same passage updates its existing note. Continue to another part or finish for now, then resume later.
 
-Feedback provides a source-comparison instruction and an exact quotation chosen by the model and checked against the source. It does not automatically grade understanding or generate praise/correction. Model-based explanation review does not guarantee factual accuracy. Existing notes are not silently rewritten when prompts change. PDF images are not sent for AI image explanation.
+Feedback provides a source-comparison instruction and an exact quotation chosen by the model and checked against the source. It does not automatically grade understanding or generate praise/correction. Model-based explanation review does not guarantee factual accuracy. Existing notes are not silently rewritten when prompts change. When you ask about a PDF figure, local Ollama also receives that crop; ChatGPT receives it only when you approve it for that question.
 
 ### Import a shared ChatGPT response
 
@@ -169,7 +167,7 @@ No AI account connection is required for importing. Pages requiring login/access
 
 ### Translation drafts
 
-In free reading or guided study, use the source translation draft controls to choose Korean or English and translate the current reading section or the whole document. This language is independent of interface and explanation languages. In guided study, the current-section action covers the reading section containing the small study passage. Source text, answers, notes and reading position remain unchanged.
+In either reading mode, use the source translation draft controls to choose Korean or English and translate the current reading section or the whole document. This language is independent of interface and explanation languages. In guided study, the current-section action covers the reading section containing the small study passage. Source text, answers, notes and reading position remain unchanged.
 
 Translation uses the selected Ollama or ChatGPT model in small sequential pieces. Completed sections are saved and can be reused after cancellation/failure if the source, model, target language and instruction version match. Saved drafts are readable without a server connection. Choosing a language alone does not send a request; changing the model regenerates content only on the next explicit request.
 
@@ -183,8 +181,8 @@ A failed Korean character check may trigger one regeneration from the same sourc
 
 Use an Ollama text model you have already installed. Enter `127.0.0.1` or `::1` and a port (default `11434`) in the local AI panel, connect and select a model. The address/model selection persists, but restarting does not automatically query the server or run inference.
 
-- Supported Ollama API contracts are **0.12.0 / 0.24.0 / 0.40.4 / 0.40.7 / 0.40.16 / 0.40.26** (0.40.7 and later from the current `main` source). Other versions are blocked pending compatibility verification; downgrading is not recommended.
-- The app checks GGUF text-model digest, completion, context and remote metadata before requests. Cloud, remote and unverifiable models and arbitrary server URLs are rejected. Builds up to 0.1.4 also reject image requests; the current `main` source sends a crop only for PDF figure questions, and only to a vision-capable model.
+- Supported Ollama API contracts are **0.12.0 / 0.24.0 / 0.40.4 / 0.40.7 / 0.40.16 / 0.40.26** (0.40.7 and later from 0.1.5). Other versions are blocked pending compatibility verification; downgrading is not recommended.
+- The app checks GGUF text-model digest, completion, context and remote metadata before requests. Cloud, remote and unverifiable models and arbitrary server URLs are rejected. Builds up to 0.1.4 also reject image requests; 0.1.5 and later send a crop only for PDF figure questions, and only to a vision-capable model.
 - If the default `gemma4:12b` on Apple Silicon is listed as `safetensors` (MLX), Swallow needs a GGUF variant of that tag.
 - Requests send source/context/questions/answers to the selected local server. Failures, timeouts, invalid results and cancellation preserve existing records. No fallback to another provider or paid API occurs.
 - Localhost and metadata checks do not guarantee offline operation. You manage Ollama’s cloud/proxy settings, logs and model terms. Actual offline behavior, quality, memory use and latency require separate checks.

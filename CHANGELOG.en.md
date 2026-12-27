@@ -2,9 +2,9 @@
 
 [한국어](CHANGELOG.md) · English · [Documentation](docs/en/index.md)
 
-## Unreleased — main source
+## 0.1.5-beta.1 — 2026-12-27
 
-There is no public installer yet. The changes below apply only when running current `main` source.
+Reading, review and PDF update for the Mac Apple Silicon and Windows x64 betas. **The learning database format changes**, so quit the old app and back up the entire data folder before updating manually. See each release’s VERIFICATION report for what was tested.
 
 ### Reading and review
 

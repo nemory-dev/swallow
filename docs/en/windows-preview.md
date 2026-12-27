@@ -2,9 +2,9 @@
 
 [한국어](../windows-preview.md) · English · [Documentation](index.md)
 
-**[Download the Windows beta ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) · Windows 11 / Intel or AMD x64 · Free features · No signup required for learning without AI
+**[Download the Windows beta ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) · Windows 11 / Intel or AMD x64 · Free features · No signup required for learning without AI
 
-This guide covers the `0.1.4-beta.1` Windows x64 ZIP beta, including the study workspace, translation, shared-response import, question notes with optional web search, and official ChatGPT plan connection. Filenames retain the packaging label `trial-unsigned`. Read `BUILD-INFO.json` in the release for the exact source commit and `VERIFICATION-Windows-ko.md` (Korean) for CI/synthetic authentication scope. **This version’s real Windows PC, ChatGPT account login and speaker/headphone playback remain unverified.** Earlier 0.1.0 device results do not establish 0.1.4 compatibility. Other hardware, display scales and organizational policies are not guaranteed.
+This guide covers the `0.1.5-beta.1` Windows x64 ZIP beta, including the study workspace, translation, shared-response import, question notes with optional web search, and official ChatGPT plan connection. Filenames retain the packaging label `trial-unsigned`. Read `BUILD-INFO.json` in the release for the exact source commit and `VERIFICATION-Windows-ko.md` (Korean) for CI/synthetic authentication scope. **This version’s real Windows PC, ChatGPT account login and speaker/headphone playback remain unverified.** Earlier 0.1.0 device results do not establish 0.1.5 compatibility. Other hardware, display scales and organizational policies are not guaranteed.
 
 ## Prerequisites
 
@@ -15,30 +15,30 @@ This guide covers the `0.1.4-beta.1` Windows x64 ZIP beta, including the study w
 
 ## Download, verify and open
 
-1. Download the official [`Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip), [`SHA256SUMS`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) and [`BUILD-INFO.json`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/BUILD-INFO.json) into the same folder. `Source code (zip)` is not the app. Developers choosing Actions artifacts should select `Swallow-windows-x64-trial-…` from a fully successful workflow. `windows-preview-build-…` is intermediate output; `windows-preview-harness-…` contains test tools.
+1. Download the official [`Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip), [`SHA256SUMS`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) and [`BUILD-INFO.json`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/BUILD-INFO.json) into the same folder. `Source code (zip)` is not the app. Developers choosing Actions artifacts should select `Swallow-windows-x64-trial-…` from a fully successful workflow. `windows-preview-build-…` is intermediate output; `windows-preview-harness-…` contains test tools.
 2. In PowerShell, calculate the ZIP hash and compare every character with the same filename in `SHA256SUMS`:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip
+   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip
    Get-Content .\SHA256SUMS
    ```
 
    The checksum checks file integrity, not developer identity. Also verify commit, version and Windows x64 target in `BUILD-INFO.json`.
-3. Right-click the ZIP and choose **Extract All**. Run `Swallow.exe` inside the extracted `Swallow` folder. Do not run from ZIP preview or move only the EXE; DLLs and PDF/OCR resources are required.
+3. If you used an earlier version, quit it and copy the entire `%LOCALAPPDATA%\Swallow` folder. **0.1.5 changes the learning database format; returning to 0.1.4 or earlier requires this copy.** Then right-click the ZIP and choose **Extract All**. Run `Swallow.exe` inside the extracted `Swallow` folder. Do not run from ZIP preview or move only the EXE; DLLs and PDF/OCR resources are required.
 4. Start with the short sample below. Use real work material only after checking execution/storage policies.
 
 This beta is **unsigned**. SmartScreen, app control, antivirus or company policy can block the app or `resources\native\swallow-speech.exe`. If blocked, check origin, hash and exact warning, and ask your IT administrator about permission. Disabling security features, bypassing execution policies and running as administrator are not installation steps. App and speech-helper approval may be separate.
 
 ## First checks
 
-1. If needed, select **언어 설정 → 앱 표시 언어 → 영어** to switch to English. Choose **Start with a short sample document →**, then **Start studying**. Read the source passage, answer the question and save a study note. See the [first-session walkthrough](../../README.en.md#your-first-study-session).
+1. If needed, select **언어 설정 → 앱 표시 언어 → 영어** to switch to English. Choose **Read a sample**, read the source, select **Answer in my own words** and save a study note. See the [first-session walkthrough](../../README.en.md#your-first-study-session).
 2. Import a small text PDF, check text/page rendering and save a PDF note.
 3. Import a short Korean/English scanned PDF and compare OCR text with the original. Language data comes from the installed app, not a runtime download.
 4. Start, pause, resume and stop read-aloud. Check each language if both voices are available.
 5. Fully quit and reopen. Confirm documents, answers, study notes, PDF notes and page images persist.
 6. For offline checks, test local reading/storage/PDF/OCR/speech. Public URL import needs internet, Ollama needs a separately running local server, and ChatGPT needs internet and eligible account permissions.
 
-PDF limits are 40 MB per file, 300 pages and a 120-second import timeout (256 MB and 600 pages in the unreleased `main` source). The timeout does not promise processing of 300 scanned pages. Start with 1–2 pages and split larger scans. Encrypted/damaged PDFs are rejected. OCR can misread text, tables, formulas and layout; compare with the original.
+PDF limits are 256 MB per file, 600 pages and a 120-second import timeout (40 MB and 300 pages in 0.1.4 and earlier). The timeout does not promise processing of 600 scanned pages. Start with 1–2 pages and split larger scans. Encrypted/damaged PDFs are rejected. OCR can misread text, tables, formulas and layout; compare with the original.
 
 ## ChatGPT plan connection — beta
 

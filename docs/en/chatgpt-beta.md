@@ -2,7 +2,7 @@
 
 [한국어](../chatgpt-beta.md) · English · [Documentation](index.md)
 
-Release date of the covered version: 2026-12-02. Applies to [Mac `v0.1.4-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-beta.1), [Windows `v0.1.4-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1) (both app version `0.1.4-beta.1`) and corresponding source. Public `0.1.0` installers do not include this feature. Both platforms are **betas**; this label does not imply signing, notarization or broader device support.
+Release date of the covered version: 2026-12-27. Applies to [Mac `v0.1.5-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-beta.1), [Windows `v0.1.5-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-windows-beta.1) (both app version `0.1.5-beta.1`) and corresponding source. Public `0.1.0` installers do not include this feature. Both platforms are **betas**; this label does not imply signing, notarization or broader device support.
 
 ## Connection scope
 
@@ -27,7 +27,7 @@ OpenAI determines eligible accounts, plans, workspaces, regions, models and limi
 
 ## Data and account restrictions
 
-Selected source passages, necessary preceding context, questions, answers and instructions are sent to OpenAI. Explanation review and translation splitting/regeneration can produce multiple requests per action. PDF translation sends extracted text, not page images. In the current `main` source (next beta), a figure question can include one crop that you approve; published builds up to 0.1.4 send no images. The selected model must support image input. Compare AI results with the original.
+Selected source passages, necessary preceding context, questions, answers and instructions are sent to OpenAI. Explanation review and translation splitting/regeneration can produce multiple requests per action. PDF translation sends extracted text, not page images. From 0.1.5, a figure question can include one crop that you approve; builds up to 0.1.4 send no images. The selected model must support image input. Compare AI results with the original.
 
 Credentials are handled only in the Electron main process and saved in an OS-protected encrypted file. Authentication/encryption failure stops the connection. User-requested OS key-store access is asynchronous with a 30-second wait limit. Replacing an unsigned/ad-hoc Mac beta may trigger another Keychain prompt; you decide whether to approve. Starting the app or learning without AI does not request Keychain access.
 
@@ -51,7 +51,7 @@ Windows uses asynchronous DPAPI protection against other Windows users, not comp
 
 The implementation checks OAuth PKCE/state/nonce, JWT signature/issuer/audience/expiry/user identity, preserves issued client/stable host identifiers, stores encrypted data atomically, serializes refresh and handles limits/cancellation. Model/inference requests use official `/v1/models` and `/v1/responses` endpoints with `store:false` and streaming completion checks. Raw authentication errors/tokens are not sent to the UI. JWT verification uses MIT-licensed `jose`.
 
-For the 0.1.4-beta.1 automated tests, packages and synthetic authentication checks on each platform, see the release’s VERIFICATION report (Korean) and `BUILD-INFO.json`. Synthetic authentication/response tests are separate from real account use. **Real OpenAI account login, inference and web search, Mac Keychain recovery, physical audio playback, individual usage deductions and real server revocation remain unverified for this release.** Real-account results from earlier Mac versions are not counted as verification of this installer; the limits above apply equally to English users.
+For the 0.1.5-beta.1 automated tests, packages and synthetic authentication checks on each platform, see the release’s VERIFICATION report (Korean) and `BUILD-INFO.json`. Synthetic authentication/response tests are separate from real account use. **Real OpenAI account login, inference and web search, Mac Keychain recovery, physical audio playback, individual usage deductions and real server revocation remain unverified for this release.** Real-account results from earlier Mac versions are not counted as verification of this installer; the limits above apply equally to English users.
 
 For development checks, use Node `>=24.22.1 <25` and [the contribution setup](../../CONTRIBUTING.en.md):
 

@@ -2,9 +2,9 @@
 
 한국어 · [English](en/windows-preview.md) · [문서 목차](index.md)
 
-**[Windows 베타 ZIP 다운로드](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
+**[Windows 베타 ZIP 다운로드](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) · Windows 11 / Intel·AMD x64 · 모든 기능 무료 · 회원가입 불필요
 
-이 문서는 앱 버전 `0.1.4-beta.1`의 Windows x64 ZIP 베타 실행 절차입니다. 학습 화면·번역·공유 응답·질문 노트와 선택적 외부 검색, ChatGPT 공식 구독 연결을 포함하며 파일명에는 기존 패키징 표기인 `trial-unsigned`가 남아 있습니다. 정확한 소스 commit은 릴리스의 `BUILD-INFO.json`, Windows CI 및 합성 인증 시험 범위는 `VERIFICATION-Windows-ko.md`를 확인하세요. **이 버전의 실제 Windows PC·ChatGPT 계정 로그인·스피커/헤드폰 청취는 미확인**입니다. 이전 `0.1.0`의 Windows 25H2 장비 결과를 새 버전의 통과로 계산하지 않습니다. 다른 장비·배율·회사 실행 정책까지 보장하지 않습니다.
+이 문서는 앱 버전 `0.1.5-beta.1`의 Windows x64 ZIP 베타 실행 절차입니다. 학습 화면·번역·공유 응답·질문 노트와 선택적 외부 검색, ChatGPT 공식 구독 연결을 포함하며 파일명에는 기존 패키징 표기인 `trial-unsigned`가 남아 있습니다. 정확한 소스 commit은 릴리스의 `BUILD-INFO.json`, Windows CI 및 합성 인증 시험 범위는 `VERIFICATION-Windows-ko.md`를 확인하세요. **이 버전의 실제 Windows PC·ChatGPT 계정 로그인·스피커/헤드폰 청취는 미확인**입니다. 이전 `0.1.0`의 Windows 25H2 장비 결과를 새 버전의 통과로 계산하지 않습니다. 다른 장비·배율·회사 실행 정책까지 보장하지 않습니다.
 
 ## 준비 사항
 
@@ -15,30 +15,30 @@
 
 ## 파일 확인과 실행
 
-1. 공식 [`Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip), [`SHA256SUMS`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS), [`BUILD-INFO.json`](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/BUILD-INFO.json)을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
+1. 공식 [`Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip), [`SHA256SUMS`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS), [`BUILD-INFO.json`](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/BUILD-INFO.json)을 같은 폴더에 받습니다. `Source code (zip)`은 앱 설치 파일이 아닙니다. 개발자 검증용 GitHub Actions artifact를 받는 경우에는 **전체 workflow가 성공한 실행의 `Swallow-windows-x64-trial-…`**를 선택합니다. `windows-preview-build-…`는 중간 검증용이고, `windows-preview-harness-…`는 시험 도구입니다.
 2. PowerShell에서 파일명이 일치하는지 확인하고 다음 명령으로 해시를 구합니다. `SHA256SUMS`의 같은 파일명 행과 모든 문자가 같아야 합니다.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip
+   Get-FileHash -Algorithm SHA256 .\Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip
    Get-Content .\SHA256SUMS
    ```
 
    체크섬은 파일이 전달 중 바뀌었는지 비교하는 값이며, 개발자 신원을 보증하는 코드 서명은 아닙니다. `BUILD-INFO.json`의 commit·버전·Windows x64 대상도 확인합니다.
-3. ZIP 우클릭 → **모두 압축 풀기**로 전체를 해제합니다. 해제된 `Swallow` 폴더 안의 `Swallow.exe`를 실행합니다. ZIP 미리보기 안에서 실행하거나 EXE만 다른 폴더로 옮기면 필요한 DLL·PDF/OCR 자원을 찾지 못합니다.
+3. 이전 버전을 쓰고 있었다면 앱을 종료하고 `%LOCALAPPDATA%\Swallow` 폴더 전체를 복사해 둡니다. **0.1.5는 학습 DB를 새 형식으로 바꿉니다. 0.1.4 이하로 되돌아가려면 업데이트 전에 복사한 데이터 폴더가 필요합니다.** 그다음 ZIP 우클릭 → **모두 압축 풀기**로 전체를 해제합니다. 해제된 `Swallow` 폴더 안의 `Swallow.exe`를 실행합니다. ZIP 미리보기 안에서 실행하거나 EXE만 다른 폴더로 옮기면 필요한 DLL·PDF/OCR 자원을 찾지 못합니다.
 4. 처음에는 아래의 짧은 예제로 확인합니다. 실제 업무 자료는 실행·저장 정책을 확인한 뒤 사용하세요.
 
 이 시험판은 **코드 서명이 없습니다**. SmartScreen, 앱 제어, 백신, 회사 정책이 앱이나 `resources\native\swallow-speech.exe`의 실행을 막을 수 있습니다. 차단되면 파일 출처·체크섬·오류 문구를 확인하고 IT 담당자에게 허용 여부를 문의하세요. 보안 기능 해제, 실행 정책 우회, 관리자 실행은 설치 절차에 포함하지 않습니다. 앱 실행 허용과 음성 helper 실행 허용은 별개일 수 있습니다.
 
 ## 첫 확인 순서
 
-1. 앱의 짧은 예제 문서를 열고 공부를 시작합니다. 답변과 요점노트를 저장합니다.
+1. 앱의 **예제 읽어보기**로 짧은 예제를 엽니다. **내 말로 답하기**로 답변을 적고 요점노트를 저장합니다.
 2. 텍스트 PDF를 가져와 본문과 페이지 이미지를 확인하고, PDF 메모를 저장합니다.
 3. 한국어·영어가 포함된 짧은 스캔 PDF를 가져와 OCR 텍스트를 원본과 대조합니다. 추출과 OCR은 설치본의 로컬 자원을 사용하며 언어 데이터를 실행 중 다운로드하지 않습니다.
 4. 읽어 주기를 시작하고 일시정지·계속·중지를 확인합니다. 한국어와 영어 음성이 모두 보이면 언어별로 시험합니다.
 5. 앱을 완전히 종료한 뒤 다시 열어 문서·답변·요점노트·PDF 메모와 이미지가 남아 있는지 확인합니다.
 6. 오프라인 사용을 확인하려면 앱의 로컬 읽기·저장·PDF/OCR·음성을 시험합니다. 공개 웹 문서 가져오기에는 인터넷이 필요하고, Ollama AI에는 별도로 실행 중인 로컬 Ollama가, ChatGPT 구독 연결에는 인터넷과 사용 가능한 계정 권한이 필요합니다.
 
-PDF는 파일당 40MB, 최대 300쪽 제한이 있습니다(미출시 `main` 소스는 256MB·600쪽). 가져오기 시간 제한은 120초이며, 이는 300쪽 스캔 처리를 보장하는 시간이 아닙니다. 스캔은 문자 인식에 시간이 걸리므로 먼저 1~2쪽으로 시험하고 큰 파일은 나눠 주세요. 암호화·손상된 PDF는 거절합니다. OCR은 글자·표·수식·배치가 틀릴 수 있으므로 원본과 비교하세요.
+PDF는 파일당 256MB, 최대 600쪽 제한이 있습니다(0.1.4 이하는 40MB·300쪽). 가져오기 시간 제한은 120초이며, 이는 600쪽 스캔 처리를 보장하는 시간이 아닙니다. 스캔은 문자 인식에 시간이 걸리므로 먼저 1~2쪽으로 시험하고 큰 파일은 나눠 주세요. 암호화·손상된 PDF는 거절합니다. OCR은 글자·표·수식·배치가 틀릴 수 있으므로 원본과 비교하세요.
 
 ## ChatGPT 구독 연결 — 베타
 
@@ -73,7 +73,7 @@ Windows의 로컬 System.Speech/SAPI5 음성만 사용합니다. 인터넷 음�
 | --- | --- |
 | EXE가 열리지 않음·보안 정책 차단 | ZIP 전체 해제, 체크섬, Windows x64 여부, 조직의 실행 허용 정책 확인 |
 | DLL·PDF 자원 누락 | EXE만 복사하지 않았는지 확인하고 원본 ZIP을 새 로컬 폴더에 다시 해제. 임의 DLL 다운로드는 하지 않음 |
-| PDF 가져오기 실패 | 40MB·쪽 수·암호 여부 확인. 작은 정상 PDF로 재시험. 기존 자료는 보존하고 오류 문구 확인 |
+| PDF 가져오기 실패 | 256MB·쪽 수·암호 여부 확인. 작은 정상 PDF로 재시험. 기존 자료는 보존하고 오류 문구 확인 |
 | 스캔 처리 시간 초과 | 페이지를 나누어 재시도. OCR 처리 중 취소 후 원본과 기존 자료 확인 |
 | 읽어 주기 오류 | SAPI5 음성 가용성, 오디오 출력, helper 실행 차단 확인 |
 | ChatGPT 로그인/암호화 실패 | 기본 브라우저·인터넷·로컬 callback 허용·Windows 계정 보호·저장 폴더 권한 확인. 다른 앱 토큰이나 인증 파일 복사 금지 |

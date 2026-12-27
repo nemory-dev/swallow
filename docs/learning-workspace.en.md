@@ -4,11 +4,11 @@
 
 ## Availability
 
-This guide covers Mac `v0.1.4-beta.1` and Windows `v0.1.4-windows-beta.1` (app version `0.1.4-beta.1`), dated December 2, 2026. These improvements are not included in the older 0.1.2 installers. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
+This guide covers Mac `v0.1.5-beta.1` and Windows `v0.1.5-windows-beta.1` (app version `0.1.5-beta.1`), dated December 27, 2026. Earlier installers lack some of these features; see the [changelog](../CHANGELOG.en.md) for differences. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
 
 ## PDF figures and folders
 
-When you read a PDF without table and paragraph structure one part at a time, the original page opens first, scrolls to the part to read now and shades it. Select the page to enlarge it. If the position cannot be found, as on scanned pages, the page is shown without shading. Translation and the recall source disclosure also include the page. Moving to another passage returns the preview to its linked page; browsing PDF pages does not move the study position. Existing imported PDFs work when their saved originals remain available. Figures are not individually cropped or sent to AI. If a page fails to load, check the saved original and retry.
+When you read a PDF without table and paragraph structure one part at a time, the original page opens first, scrolls to the part to read now and shades it. Select the page to enlarge it. If the position cannot be found, as on scanned pages, the page is shown without shading. Translation and the recall source disclosure also include the page. Moving to another passage returns the preview to its linked page; browsing PDF pages does not move the study position. Existing imported PDFs work when their saved originals remain available. A figure crop is sent to AI only when you ask about that figure. If a page fails to load, check the saved original and retry.
 
 Choose a study folder before importing a PDF or text file. Use **Change folder** beside a document to move it later. **Collapse library** and **Expand library** show the current action. These operations preserve the source, translations, answers and notes.
 
@@ -16,7 +16,7 @@ Choose a study folder before importing a PDF or text file. Use **Change folder**
 
 Use **Study** for reading, answers, feedback and study notes. **Translate** opens translation languages, draft generation and saved drafts. Switching activities does not send an AI request. Choose the model under **AI connection**, rather than the study model settings in the older public installer.
 
-After answering and receiving feedback in guided study, **Save record and continue →** saves the answer, matching feedback and study note together before moving on. The last passage offers **Save record and finish**. Failed saves do not advance; feedback for an earlier answer is not silently reused after edits. The existing study-note step remains available.
+After answering and receiving feedback when reading one part at a time, **Save note and continue** saves the answer, matching feedback and study note together before moving on. The last passage offers **Save note and finish**. Failed saves do not advance; feedback for an earlier answer is not silently reused after edits. The existing study-note step remains available.
 
 Toggle **Library** and **Side panel** independently. Drag a divider to resize; double-click to restore its default width. Tab to the divider and use Left/Right, Shift for larger steps, or Home/End for minimum/maximum width. Widths and collapsed states are saved in local UI storage. Narrow windows collapse panels to preserve reading space; reopening shows an overlay that can be closed with Escape or its close button. A settings-save warning means the layout may not survive restart.
 
@@ -39,7 +39,7 @@ Deleted or access-restricted links may fail. Check the link and sharing scope or
 3. Answers are temporary by default. Select **Keep the answer in question notes**, or use **Save question and answer** after receiving it.
 4. Reopen saved answers in **Question notes** and jump to their source position. Notes are separate from the original text and do not overwrite study answers or notes. Up to 200 question notes can be saved per document.
 
-Only the selected text and question go to the selected AI provider. The entire document, title, surrounding text and existing study answers are not attached. Images apply only to PDF figure questions: in the current `main` source (next beta), local Ollama also receives the crop, and ChatGPT receives it only when you approve it for that question. Source-only answers may be unable to answer questions requiring outside facts. A source-comparison request to the same model may follow generation; it does not guarantee accuracy.
+Only the selected text and question go to the selected AI provider. The entire document, title, surrounding text and existing study answers are not attached. Images apply only to PDF figure questions: local Ollama also receives the crop, and ChatGPT receives it only when you approve it for that question. Source-only answers may be unable to answer questions requiring outside facts. A source-comparison request to the same model may follow generation; it does not guarantee accuracy.
 
 Cancellation or failure keeps the selection and question available for retry. Failed answers are not saved. If saving fails, keep the answer open and retry saving. Temporary answers disappear when switching documents or closing the app.
 

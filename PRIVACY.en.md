@@ -2,7 +2,7 @@
 
 [한국어](PRIVACY.md) · English · [Documentation](docs/en/index.md)
 
-Updated: 2026-12-21. Applies to local data and optional AI connections in the Swallow `0.1.4-beta.1` Mac/Windows betas and current source. The study workspace, shared-response import, question notes and web search have been in public installers since 0.1.3. Unreleased changes in `main` are described [separately](#unreleased-main-source-review-schedules-and-pdf-study-copies). Public `0.1.0` builds do not have ChatGPT connection. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [Windows guide](docs/en/windows-preview.md) for platform verification limits. Store distribution and donation services are outside this notice.
+Updated: 2026-12-27. Applies to local data and optional AI connections in the Swallow `0.1.5-beta.1` Mac/Windows betas. The study workspace, shared-response import, question notes and web search have been in public installers since 0.1.3. The review schedules, PDF study copies and storage change in 0.1.5 are described [separately](#review-schedules-and-pdf-study-copies-in-015). Public `0.1.0` builds do not have ChatGPT connection. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [Windows guide](docs/en/windows-preview.md) for platform verification limits. Store distribution and donation services are outside this notice.
 
 Maintainer: **nemory**. Privacy questions and private security reports: **nemory.dev@gmail.com**. Follow the [security reporting process](SECURITY.en.md) for vulnerabilities.
 
@@ -16,9 +16,9 @@ This section applies to 0.1.3 and later installers and to current source, not to
 - Temporary answers are not written to the app database. This does not change AI or search providers’ retention policies. Kept question notes store the quote, location, question, answer, model/provider and creation time, plus search status and citation titles/URLs for searched answers. They are included in archives/backups and are not app-encrypted.
 - Reopening a question note does not search again. Citation links open in the default browser only when you select them. Deleting a question note keeps the source and other records; deleting the document removes its question notes but not separate backups or provider records.
 
-## Unreleased main source: review schedules and PDF study copies
+## Review schedules and PDF study copies in 0.1.5
 
-This section applies only to current `main` source, which has no public installer yet. A source change does not publish a release or replace installed apps.
+This section applies to 0.1.5 and later installers.
 
 - Review times for individual study notes and review questions you edit are stored in the same SQLite database. Original questions and feedback are not overwritten; review questions are included in note search. Editing review questions, scheduling and recalling now do not send AI requests.
 - On first launch, before upgrading the store from v3 to v4, the app writes `library.pre-note-reviews-v3.sqlite` in the same folder. This copy holds sources, answers and notes up to that point and is not app-encrypted. Deleting documents does not remove it; manage it yourself after confirming your backups.
@@ -49,7 +49,7 @@ Whole-document translation sends all translatable text sections in sequence. For
 
 Local Ollama depends on a correctly configured server and trustworthy metadata. You manage server/proxy forwarding, logging and retention. Localhost alone does not guarantee offline operation; cloud disabling and real offline checks are separate.
 
-PDF copying, extraction/OCR, page viewing and notes are local. Builds up to 0.1.4 never send PDF images to AI. The current `main` source (next beta) sends **only the crop shown in the preview**, and only when you ask about a figure, table or formula in a PDF.
+PDF copying, extraction/OCR, page viewing and notes are local. Builds up to 0.1.4 never send PDF images to AI. 0.1.5 and later send **only the crop shown in the preview**, and only when you ask about a figure, table or formula in a PDF.
 
 - **Local Ollama:** included without a separate approval. The request goes to a loopback address on this device; the trust boundary above still applies to what that server does.
 - **ChatGPT:** off by default and approved for each question. Approval never carries over to the next question or another model. When approved, the source-comparison request includes the same crop. Questions with web search never include it.
