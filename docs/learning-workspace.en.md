@@ -39,7 +39,7 @@ Deleted or access-restricted links may fail. Check the link and sharing scope or
 3. Answers are temporary by default. Select **Keep the answer in question notes**, or use **Save question and answer** after receiving it.
 4. Reopen saved answers in **Question notes** and jump to their source position. Notes are separate from the original text and do not overwrite study answers or notes. Up to 200 question notes can be saved per document.
 
-Only the selected text and question go to the selected AI provider. The entire document, title, surrounding text, images and existing study answers are not attached. Source-only answers may be unable to answer questions requiring outside facts. A source-comparison request to the same model may follow generation; it does not guarantee accuracy.
+Only the selected text and question go to the selected AI provider. The entire document, title, surrounding text and existing study answers are not attached. Images apply only to PDF figure questions: in the current `main` source (next beta), local Ollama also receives the crop, and ChatGPT receives it only when you approve it for that question. Source-only answers may be unable to answer questions requiring outside facts. A source-comparison request to the same model may follow generation; it does not guarantee accuracy.
 
 Cancellation or failure keeps the selection and question available for retry. Failed answers are not saved. If saving fails, keep the answer open and retry saving. Temporary answers disappear when switching documents or closing the app.
 

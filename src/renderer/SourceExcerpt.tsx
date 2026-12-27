@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { StudyDocument, WebBlock } from '../shared/types.js';
+import type { StudyDocument, SwallowBridge, WebBlock } from '../shared/types.js';
 import { useLanguage } from './LanguageContext.js';
 import { isRichTextBlock, RichSource } from './RichSource.js';
 import { PdfStudyTable } from './PdfStudyText.js';
 import { tableCells } from '../learning/pdf-study.js';
+import { InlineFigure, usePdfFigures } from './PdfFigure.js';
 import { useSourceQuestions } from './SourceQuestions.js';
 
-export function SourceExcerpt({ doc, start, text, className }: {
+export function SourceExcerpt({ doc, start, text, className, bridge }: {
+  bridge?: SwallowBridge;
   doc: Pick<StudyDocument, 'id' | 'source' | 'webBlocks' | 'pdf'>; start: number; text: string; className: string;
 }) {
   const { t } = useLanguage();
@@ -23,12 +25,24 @@ export function SourceExcerpt({ doc, start, text, className }: {
     {content}
   </div>{questions.selectRange && <div className="source-excerpt-actions"><button type="button" className="text-button" disabled={questions.selectingDisabled || !text.trim()} onClick={() => questions.selectRange?.(start, end)}>{t('ux.askPassage')}</button></div>}</>;
   const segment = doc.pdf?.pages.find(p => start >= p.start && end <= p.end)?.segments?.find(s => s.end === end);
+  const layout = usePdfFigures(bridge, segment ? doc.id : undefined);
   if (segment) {
     const table = segment.table && tableCells(text);
     if (table) return wrap(<PdfStudyTable key={doc.id + ':' + start} table={table} start={start} practice />);
     const title = segment.section && text.startsWith(segment.section + '\n') ? segment.section : '';
+    const figures = layout?.figures.filter(f => f.offset >= start && f.offset < end) ?? [];
+    let cursor = start + (title ? title.length + 1 : 0);
+    function body(to: number) {
+      const from = cursor;
+      cursor = to;
+      return <span data-plain-start={from}>{doc.source.slice(from, to).trimEnd()}</span>;
+    }
     return wrap(<div className="pdf-prose">{title && <strong data-plain-start={start}>{title}</strong>}
-      <span data-plain-start={start + (title ? title.length + 1 : 0)}>{text.slice(title ? title.length + 1 : 0).trimEnd()}</span>
+      {bridge && figures.map((figure, i) => <div key={i}>
+        {body(figure.offset)}
+        <InlineFigure bridge={bridge} id={doc.id} figure={figure} />
+      </div>)}
+      {body(end)}
     </div>);
   }
   if (!blocks?.length) return wrap(<div className="source-plain" data-plain-start={start}>{text}</div>);

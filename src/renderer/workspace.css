@@ -159,3 +159,25 @@
 .pdf-study-table .secondary-button { padding-block: 4px; }
 .pdf-prose { white-space: pre-wrap; line-height: 1.85; max-width: 68ch; }
 .pdf-prose strong { display: block; margin-bottom: .7em; font-size: 1.1em; }
+
+.study-source.concept-text { border: 0; margin: 20px 0 14px; padding: 0; white-space: normal; }
+.concept-text .source-selection-action { gap: 6px; flex-wrap: wrap; }
+.concept-page { flex: 0 0 auto; width: 9em; min-width: 0; padding-inline: 8px; font-size: 13px; }
+.concept-note { margin: 0 0 1.2em; }
+.concept-paragraph { margin: 0 0 .95em; line-height: 1.85; white-space: pre-wrap; max-width: 70ch; text-wrap: pretty; }
+.concept-paragraph strong { font-size: 1.15em; line-height: 2; }
+.concept-text .pdf-study-table { margin-block: 18px; }
+.concept-text .pdf-table-scroll { max-height: 70vh; }
+.concept-text .pdf-study-table thead th { position: sticky; top: 0; z-index: 1; }
+.concept-text .pdf-study-table thead th:first-child { z-index: 2; }
+.inline-figure { margin: 16px 0; text-align: center; }
+.inline-figure > button { background: white; padding: 0; border: none; width: 100%; cursor: zoom-in; display: block; }
+.inline-figure > button img { max-height: 75vh; max-width: 100%; display: block; margin: auto; }
+.inline-figure dialog { text-align: start; }
+.inline-figure .pdf-zoom-scroll img { max-width: 160%; }
+.concept-tools { border-block: 1px solid var(--line); padding: 14px 0; margin-top: 20px; }
+.concept-tools label { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.concept-tools select, .concept-focus select { min-width: 0; max-width: 100%; flex: 1; color: var(--ink); font-size: 13px; min-height: 32px; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; }
+.concept-tools .study-actions { margin: 8px 0 4px; }
+.pdf-card textarea { display: block; width: 100%; min-height: 90px; margin-top: 6px; }
+.pdf-card details { max-height: 28vh; overflow: auto; }

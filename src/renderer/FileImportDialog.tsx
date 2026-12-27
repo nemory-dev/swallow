@@ -11,6 +11,15 @@ export function FileImportDialog({ folders, initialFolderId, mode, pending, impo
   const [folderId, setFolderId] = useState(initialFolderId);
   const dialog = useRef<HTMLDialogElement>(null), select = useRef<HTMLSelectElement>(null);
   const missingFolder = folderId !== null && !folders.some(folder => folder.id === folderId);
+  const [pages, setPages] = useState<string[]>([]);
+  const [preview, setPreview] = useState(0);
+  useEffect(() => {
+    if (!importState.completed) { setPages([]); setPreview(0); }
+    else if (importState.preview) {
+      const end = importState.completed, batch = importState.preview;
+      setPages(prior => [...prior.slice(0, end - batch.length), ...batch]);
+    }
+  }, [importState]);
   const busy = pending || importState.status !== 'idle';
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -35,6 +44,13 @@ export function FileImportDialog({ folders, initialFolderId, mode, pending, impo
       {missingFolder && <p className="inline-error" role="alert">{t('document.importFolderMissing')}</p>}
       {error && <p className="inline-error" role="alert">{localizeText(error)}</p>}
       {importState.status !== 'idle' && <p className="small-copy" role="status">{localizeText(importState.message)}{importState.status === 'importing' && <button type="button" className="text-button" onClick={onCancelImport}>{t('document.cancelImport')}</button>}</p>}
+      {!!importState.total && <><progress value={importState.completed ?? 0} max={importState.total} />
+        <p className="small-copy">{t('concept.progress', { count: importState.completed ?? 0, total: importState.total })}</p>
+        {!!pages.length && <details><summary>{t('concept.preview')}</summary>
+          <select value={preview} onChange={e => setPreview(Number(e.target.value))} aria-label={t('concept.page')}>
+            {pages.map((_,i) => <option key={i} value={i}>{t('pdf.page', { page:i+1 })}</option>)}
+          </select><p className="preserve-text" style={{ maxHeight:'35vh', overflow:'auto' }}>{pages[preview] || t('pdf.emptyHelp')}</p>
+        </details>}</>}
       <div className="folder-dialog-footer"><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>{t('common.cancel')}</button><button className="primary-button" disabled={busy || missingFolder}>{t('document.chooseFile')}</button></div>
       <p className="small-copy">{mode === 'desktop' ? '.pdf · .txt · .md' : '.txt · .md'}</p>
     </form>

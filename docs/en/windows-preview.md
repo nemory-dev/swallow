@@ -38,7 +38,7 @@ This beta is **unsigned**. SmartScreen, app control, antivirus or company policy
 5. Fully quit and reopen. Confirm documents, answers, study notes, PDF notes and page images persist.
 6. For offline checks, test local reading/storage/PDF/OCR/speech. Public URL import needs internet, Ollama needs a separately running local server, and ChatGPT needs internet and eligible account permissions.
 
-PDF limits are 40 MB per file, 300 pages and a 120-second import timeout. The timeout does not promise processing of 300 scanned pages. Start with 1–2 pages and split larger scans. Encrypted/damaged PDFs are rejected. OCR can misread text, tables, formulas and layout; compare with the original.
+PDF limits are 40 MB per file, 300 pages and a 120-second import timeout (256 MB and 600 pages in the unreleased `main` source). The timeout does not promise processing of 300 scanned pages. Start with 1–2 pages and split larger scans. Encrypted/damaged PDFs are rejected. OCR can misread text, tables, formulas and layout; compare with the original.
 
 ## ChatGPT plan connection — beta
 

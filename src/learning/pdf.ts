@@ -2,10 +2,10 @@ import type { PdfPage, PdfSource, ReadingUnit, StudyDocument } from '../shared/t
 import { studyPage, tableCells } from './pdf-study.js';
 import { splitSource, MAX_SOURCE_LENGTH } from './document.js';
 
-export const MAX_PDF_BYTES = 40_000_000;
-export const MAX_PDF_PAGES = 300;
+export const MAX_PDF_BYTES = 256_000_000;
+export const MAX_PDF_PAGES = 600;
 export function pdfSource(extracted: { text: string; method: PdfPage['method'] }[], structure?: unknown): { source: string; pages: PdfPage[] } {
-  if (!extracted.length || extracted.length > MAX_PDF_PAGES) throw new Error('PDF는 1~300쪽까지 지원합니다.');
+  if (!extracted.length || extracted.length > MAX_PDF_PAGES) throw new Error('PDF는 1~600쪽까지 지원합니다.');
   let source = '', section = '';
   const layouts = Array.isArray(structure) && structure.length === extracted.length ? structure : [];
   const pages = extracted.map((value, index) => {
@@ -32,13 +32,19 @@ export function validatePdf(value: unknown, source: string): PdfSource {
   for (const [index, page] of pdf.pages.entries()) {
     if (!page || page.page !== index + 1 || page.start !== end || !Number.isInteger(page.end) || page.end <= end || page.end > source.length ||
       !['text', 'ocr', 'empty'].includes(page.method) || (page.note !== undefined && (typeof page.note !== 'string' || page.note.length > 3000))) throw new Error('PDF 페이지 위치나 메모가 잘못되었습니다.');
+    if (page.scan !== undefined && (page.scan !== true || page.method === 'text' || !page.segments)) throw new Error('PDF 페이지 위치나 메모가 잘못되었습니다.');
     if (page.segments !== undefined) {
-      if (page.method !== 'text' || !Array.isArray(page.segments) || !page.segments.length) throw new Error('PDF 학습 구간이 잘못되었습니다.');
+      if ((!page.scan && page.method !== 'text') || !Array.isArray(page.segments) || !page.segments.length) throw new Error('PDF 학습 구간이 잘못되었습니다.');
       let cursor = page.start;
       for (const segment of page.segments) {
         if (!segment || !Number.isSafeInteger(segment.end) || segment.end <= cursor || segment.end > page.end || segment.end - cursor > 420 || !source.slice(cursor, segment.end).endsWith('\n\n') ||
           typeof segment.section !== 'string' || segment.section.length > 160 || !source.slice(cursor, segment.end).trim() ||
           (segment.table !== undefined && (segment.table !== true || !tableCells(source.slice(cursor, segment.end))))) throw new Error('PDF 학습 구간이 잘못되었습니다.');
+        if (segment.region !== undefined) {
+          const r = segment.region;
+          if (!page.scan || !r || !['figure','formula','code','table','uncertain'].includes(r.kind) ||
+            !Number.isFinite(r.top) || !Number.isFinite(r.bottom) || r.top < 0 || r.bottom > 1 || r.top >= r.bottom) throw new Error('PDF 학습 구간이 잘못되었습니다.');
+        }
         cursor = segment.end;
       }
       if (cursor !== page.end) throw new Error('PDF 학습 구간이 잘못되었습니다.');

@@ -21,6 +21,12 @@ There is no public installer yet. The changes below apply only when running curr
 - **Create a study copy with tables and paragraphs** keeps the existing document and adds a new one. It uses tagged PDF structure to restore table headers, empty cells and rows, splits passages by heading and paragraph, and supports hiding columns, revealing rows and jumping to pages and sections.
 - PDFs with unclear structure, scanned images and very long rows use the previous handling. Spaces across Korean line breaks are estimated; compare with the original.
 
+### Scanned books and figure questions
+
+- PDF limits are now 256 MB and 600 pages per file. Scans longer than 30 pages show page progress; choose the same file again after a cancellation or interruption to resume from the pages already read.
+- These scans are read concept by concept, with figures, tables, formulas and code shown as original crops. Unreadable table cells appear as `?`. Text recognition can be wrong, so compare with the original.
+- Asking about a PDF figure also sends that crop to local Ollama. If the model cannot read images, Swallow answers from text only and says so. ChatGPT receives the crop only when you approve it for that question. Image support depends on the selected model.
+
 ### Storage change and update caution
 
 - The learning database moves from v3 to v4 to add study-note review schedules. First launch writes a `library.pre-note-reviews-v3.sqlite` backup in the same folder.

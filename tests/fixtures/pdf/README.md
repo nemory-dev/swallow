@@ -6,7 +6,7 @@
 - long.pdf: 30쪽 텍스트. 페이지별 긴 본문 분할과 마지막 페이지 렌더링 확인.
 - scan.pdf: 텍스트 레이어가 없는 래스터 스캔. 한국어·영어 Vision OCR 확인.
 - encrypted.pdf: diagram.pdf의 암호화 사본. 테스트 암호 `test-password`이며 가져오기 거부 확인.
-- too-many-pages.pdf: 301쪽. 페이지 수 제한 확인.
+- too-many-pages.pdf: 601쪽. 페이지 수 제한 확인.
 - owner-encrypted.pdf: 사용자 암호 없이 열리지만 소유자 암호로 암호화한 사본. 두 PDF 엔진 모두 가져오기 거부 확인.
 - rotated.pdf: diagram.pdf 첫 쪽의 90도 회전 사본. 렌더 비율 확인.
 - blank.pdf: 빈 1쪽. 원본 페이지 위치 유지 확인.

@@ -1,4 +1,4 @@
-import type { AIModel, CoachRequest, CoachResponse } from '../src/shared/types.js';
+import type { AIModel, CoachInputMessage, CoachRequest, CoachResponse } from '../src/shared/types.js';
 import { readSearchResponse } from './source-question-search.js';
 import { CHATGPT_CONSENT_VERSION, type ChatGPTState } from '../src/shared/chatgpt.js';
 import { PublicError, toPublicError } from '../src/shared/public-errors.js';
@@ -8,6 +8,14 @@ export interface ChatGPTOptions {
   directory: string; protection: Protection; openExternal(url: string): Promise<void>;
   fetcher?: typeof fetch; loginTimeoutMs?: number;
 }
+/** One local JPEG in a user message. Remote URLs would make the server fetch an address we did not show. */
+function imageMessage(item: CoachInputMessage): boolean {
+  if (item.role !== 'user' || !Array.isArray(item.content) || item.content.length !== 2) return false;
+  const [text, image] = item.content;
+  return text?.type === 'input_text' && typeof text.text === 'string' && image?.type === 'input_image'
+    && image.image_url.length <= 8_000_000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image.image_url);
+}
+
 export class ChatGPTProvider {
   private readonly auth: ChatGPTAuth;
   private readonly transport: ChatGPTTransport;
@@ -87,7 +95,7 @@ export class ChatGPTProvider {
       if (models.some(model => model.slug === slug)) throw new PublicError('public.chatgptResponse');
       models.push({ slug, displayName: value.display_name + ' · ChatGPT', providerId: 'chatgpt',
         connectionId: 'chatgpt:' + this.auth.activeId, upstreamModelId: value.slug,
-        capabilities: { text: 'supported', vision: 'unsupported', structuredOutput: 'unknown', executionLocation: 'remote' } });
+        capabilities: { text: 'supported', vision: 'unknown', structuredOutput: 'unknown', executionLocation: 'remote' } });
     }
     if (this.disposed || signal?.aborted) throw new PublicError('public.chatgptCancelled');
     this.value.models = models; this.value.status = 'ready';
@@ -108,10 +116,10 @@ export class ChatGPTProvider {
     const model = this.value.models.find(model => model.slug === options.model);
     if (this.operation || this.request || this.disposed || this.value.status !== 'ready' || !model || !this.auth.sharing)
       throw new PublicError('public.chatgptUnavailable');
-    const input = typeof options.input === 'string' ? [{ role: 'user', content: options.input }] : options.input;
-    if (!Array.isArray(input) || !input.length || input.some(item => typeof item.content !== 'string'
+    const input: CoachInputMessage[] = typeof options.input === 'string' ? [{ role: 'user', content: options.input }] : options.input;
+    if (!Array.isArray(input) || !input.length || input.some(item => !(typeof item.content === 'string' || imageMessage(item))
       || !['user', 'assistant', 'developer'].includes(item.role))) throw new PublicError('public.chatgptResponse');
-    if (JSON.stringify(input).length > 100_000 || (options.instructions?.length ?? 0) > 20_000) throw new PublicError('public.chatgptResponse');
+    if (JSON.stringify(input, (key, value) => key === 'image_url' ? '' : value).length > 100_000 || (options.instructions?.length ?? 0) > 20_000) throw new PublicError('public.chatgptResponse');
     const controller = new AbortController(); this.request = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000), ...(options.signal ? [options.signal] : [])]);
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;

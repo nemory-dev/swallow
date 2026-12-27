@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { localProvider } from './helpers/local-provider.js';
@@ -90,7 +90,7 @@ assert(document.write(to: URL(fileURLWithPath: CommandLine.arguments[2])))
     const dimensions = execFileSync('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', jpeg], { encoding: 'utf8' });
     expect(dimensions).toMatch(/pixelWidth: 2400\s+pixelHeight: 1800/);
   }, 35_000);
-  it('암호화·손상·301페이지 PDF를 거부하고 신규 원본을 정리한다', async () => {
+  it('암호화·손상·601페이지 PDF를 거부하고 신규 원본을 정리한다', async () => {
     const root = await directory(); const pdf = new PdfStore(root, helper);
     const broken = join(await directory(), 'broken.pdf'); await writeFile(broken, '%PDF-1.7\nBROKEN');
     for (const path of [fixture('encrypted.pdf'), fixture('too-many-pages.pdf'), broken]) await expect(pdf.import(path, 'bad', new AbortController().signal)).rejects.toThrow();
@@ -98,8 +98,8 @@ assert(document.write(to: URL(fileURLWithPath: CommandLine.arguments[2])))
   }, 30_000);
   it('크기 초과·읽기/저장 실패·취소를 구분하고 기존 원본은 롤백으로 지우지 않는다', async () => {
     const root = await directory(); const pdf = new PdfStore(join(root, 'pdf'), helper);
-    const large = join(root, 'large.pdf'); await writeFile(large, Buffer.alloc(40_000_001));
-    await expect(pdf.import(large, 'large', new AbortController().signal)).rejects.toThrow('40MB');
+    const large = join(root, 'large.pdf'); await writeFile(large, ''); await truncate(large, 256_000_001);
+    await expect(pdf.import(large, 'large', new AbortController().signal)).rejects.toThrow('256MB');
     await expect(pdf.import(join(root, 'missing.pdf'), 'missing', new AbortController().signal)).rejects.toThrow('권한');
     const blocked = join(root, 'blocked'); await writeFile(blocked, 'file');
     await expect(new PdfStore(blocked, helper).import(fixture('diagram.pdf'), 'blocked', new AbortController().signal)).rejects.toThrow('저장');

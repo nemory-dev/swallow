@@ -1,20 +1,21 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, link, writeFile, rm } from 'node:fs/promises';
+import { mkdir, open, link, writeFile, readFile, rename, rm, lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { scanFigures, scanSource, type ScanPage, validScan } from '../src/learning/pdf-scan.js';
 import { MAX_PDF_BYTES, MAX_PDF_PAGES, pdfSource } from '../src/learning/pdf.js';
-import type { AddDocumentInput, PdfPage, StudyDocument } from '../src/shared/types.js';
+import type { AddDocumentInput, PdfFigure, PdfPage, PdfResources, StudyDocument } from '../src/shared/types.js';
 
 export interface PdfLaunch { command: string; args: string[]; env?: NodeJS.ProcessEnv; resultFd: 3 }
 const pdfErrors: Record<string, string> = {
   cancelled: 'PDF 작업을 취소했습니다.',
   invalid: 'PDF가 손상되었거나 읽을 수 없습니다. 파일 권한과 형식을 확인하세요.',
   encrypted: '암호화된 PDF는 지원하지 않습니다. 암호가 없는 사본을 선택하세요.',
-  pages: 'PDF는 1~300쪽까지 지원합니다. 파일을 나누어 가져오세요.',
+  pages: 'PDF는 1~600쪽까지 지원합니다. 파일을 나누어 가져오세요.',
   textLimit: 'PDF 추출 원문은 100만 자 이내여야 합니다. 파일을 나누어 가져오세요.',
   render: 'PDF 페이지 이미지가 너무 큽니다.',
   pageSize: 'PDF 페이지 크기가 잘못되었습니다.',
-  size: 'PDF 파일은 40MB 이내로 선택해 주세요.',
+  size: 'PDF 파일은 256MB 이내로 선택해 주세요.',
   ocr: 'PDF 텍스트/OCR 처리에 실패했습니다. 원본을 확인하고 다시 시도하세요.',
   resources: 'PDF 처리 도구가 없습니다. 앱 전체를 다시 설치하고 파일 권한을 확인하세요.',
   request: 'PDF 처리 요청이 잘못되었습니다.',
@@ -57,35 +58,186 @@ export function runPdfHelper(executable: string | PdfLaunch, args: string[], sig
     });
   });
 }
-async function readPdfBytes(path: string, signal?: AbortSignal): Promise<Buffer> {
+// Write failures must not read as a problem with the user's chosen file.
+function storing<T>(operation: Promise<T>): Promise<T> {
+  return operation.catch(() => { throw new Error('PDF 원본을 저장하지 못했습니다. 저장 폴더 권한과 디스크 여유 공간을 확인하세요.'); });
+}
+// Stream into the digest and a private staging file in one pass.
+async function copyAndHash(path: string, signal?: AbortSignal, target?: string) {
   const file = await open(path, 'r');
   try {
     const info = await file.stat();
     if (!info.isFile()) throw new Error('PDF 일반 파일을 선택하세요.');
-    if (info.size > MAX_PDF_BYTES) throw new Error('PDF 파일은 40MB 이내로 선택해 주세요.');
-    const chunks: Buffer[] = []; let size = 0;
-    while (true) {
-      signal?.throwIfAborted();
-      const chunk = Buffer.allocUnsafe(Math.min(1_000_000, MAX_PDF_BYTES + 1 - size));
-      const { bytesRead } = await file.read(chunk);
-      if (!bytesRead) break;
-      size += bytesRead;
-      if (size > MAX_PDF_BYTES) throw new Error('PDF 파일은 40MB 이내로 선택해 주세요.');
-      chunks.push(chunk.subarray(0, bytesRead));
-    }
-    return Buffer.concat(chunks, size);
+    if (info.size > MAX_PDF_BYTES) throw new Error(pdfErrors.size);
+    const output = target ? await storing(open(target, 'wx', 0o600)) : undefined;
+    try {
+      const digest = createHash('sha256');
+      let size = 0;
+      for await (const chunk of file.createReadStream({ highWaterMark: 1024 * 1024, autoClose: false })) {
+        signal?.throwIfAborted();
+        if (!size && !chunk.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error(pdfErrors.invalid);
+        size += chunk.length;
+        if (size > MAX_PDF_BYTES) throw new Error(pdfErrors.size);
+        digest.update(chunk);
+        if (output) await storing(output.writeFile(chunk));
+      }
+      if (!size || size !== info.size) throw new Error(pdfErrors.invalid);
+      return digest.digest('hex');
+    } finally { await output?.close(); }
   } finally { await file.close(); }
 }
-const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+type Progress = (value: { completed: number; total: number; preview: string[] }) => void;
+
+// Resume only complete pages from the same asset and extraction version.
+async function inspectBook(helper: string, path: string, cache: string, total: number, signal: AbortSignal, progress?: Progress) {
+  const pages: ScanPage[] = [];
+  let chars = 0;
+  await storing(mkdir(cache, { recursive: true, mode: 0o700 }));
+  if (!(await lstat(cache)).isDirectory()) throw new Error(pdfErrors.invalid);
+  const name = (i: number) => join(cache, String(i) + '.json');
+  async function cached(i: number) {
+    try {
+      const info = await lstat(name(i));
+      if (!info.isFile() || info.size > 4_000_000) return;
+      const data: unknown = JSON.parse(await readFile(name(i), 'utf8'));
+      if (validScan(data)) return data;
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  async function extract(start: number, end: number) {
+    const batch = await runPdfHelper(helper, ['batch', path, String(start), String(end)], signal);
+    if (!Array.isArray(batch) || batch.length !== end - start || !batch.every(validScan)) throw new Error(pdfErrors.invalid);
+    for (const [i, page] of batch.entries()) {
+      const final = name(start + i), tmp = final + '.' + randomUUID();
+      try {
+        await storing(writeFile(tmp, JSON.stringify(page), { flag: 'wx', mode: 0o600 }));
+        await storing(rename(tmp, final));
+      } finally { await rm(tmp, { force: true }); }
+    }
+  }
+  while (pages.length < total) {
+    signal.throwIfAborted();
+    const start = pages.length;
+    let page = await cached(start);
+    if (!page) {
+      let end = start + 1;
+      while (end < Math.min(start + 12, total) && !(await cached(end))) end++;
+      try { await extract(start, end); }
+      catch (error) {
+        signal.throwIfAborted();
+        if (end === start + 1) throw error;
+        for (let i = start; i < end; i++) await extract(i, i + 1);
+      }
+      page = await cached(start);
+    }
+    if (!page) throw new Error(pdfErrors.ocr);
+    chars += page.text.length + 100;
+    if (chars > 1_000_000) throw new Error(pdfErrors.textLimit);
+    pages.push(page);
+    if (pages.length % 12 === 0 || pages.length === total) {
+      progress?.({ completed: pages.length, total, preview: pages.slice(-12).map(p => p.text.slice(0, 5000)) });
+    }
+  }
+  return pages;
+}
+
 async function verifyAsset(path: string, assetId: string, signal?: AbortSignal) {
   try {
-    if (hash(await readPdfBytes(path, signal)) !== assetId) throw new Error('mismatch');
+    if (await copyAndHash(path, signal) !== assetId) throw new Error('mismatch');
   } catch {
     if (signal?.aborted) throw new Error('PDF 작업을 취소했습니다.');
     throw new Error('보관한 PDF 원본이 없거나 변경되었습니다. library.json과 pdf 폴더를 함께 백업한 뒤 원본을 확인하세요.');
   }
 }
+// Match the surrounding source, never guess locations from the page number alone.
+export function locateFigures(doc: StudyDocument, layout: unknown): PdfFigure[] {
+  const pages = doc.pdf?.pages;
+  if (!pages || !Array.isArray(layout) || layout.length !== pages.length) throw new Error('PDF 추출 결과가 잘못되었습니다.');
+  const figures: PdfFigure[] = [];
+  for (const [i, page] of pages.entries()) {
+    const list = layout[i];
+    if (!Array.isArray(list) || list.length > 100) continue;
+    const source = doc.source.slice(page.start, page.end);
+    const unique = (s: string) => s && source.indexOf(s) === source.lastIndexOf(s) ? source.indexOf(s) : -1;
+    for (const item of list) {
+      if (!item || typeof item.alt !== 'string' || typeof item.before !== 'string' || typeof item.after !== 'string' ||
+        !Array.isArray(item.box) || item.box.length !== 4 || !item.box.every((v: unknown) => typeof v === 'number' && v >= 0 && v <= 1)) continue;
+      const [x, y, w, h] = item.box;
+      if (!w || !h || x+w > 1.00001 || y+h > 1.00001) continue;
+      const before = unique(item.before), after = unique(item.after);
+      let local = before >= 0 ? before + item.before.length : after;
+      if (item.before.includes('\t') && after >= 0) local = after;
+      if (!item.before && !item.after && !page.segments && source.length < 200) local = 0;
+      if (local < 0 || local >= source.length || (after >= 0 && local > after)) continue;
+      figures.push({ page: page.page, offset: page.start + local, alt: item.alt.slice(0, 1000), box: item.box });
+    }
+  }
+  return figures.sort((a, b) => a.offset - b.offset);
+}
+
 export class PdfStore {
+  private figureCache?: { assetId: string; data: Promise<unknown> };
+  private linkCache?: { assetId: string; data: Promise<unknown> };
+  async resources(doc: StudyDocument): Promise<PdfResources> {
+    const result: PdfResources = { links: [], aids: {}, descriptions: {} };
+    if (!doc.pdf || doc.pdf.pages.some(p => p.scan)) return result;
+    const { assetId } = doc.pdf;
+    const path = this.path(assetId);
+    await verifyAsset(path, assetId);
+    // Reviewed reading aids are local supplements, keyed to the immutable
+    // text as well as the asset. Never apply one to a different extraction.
+    try {
+      const file = path + '.study.json';
+      const info = await lstat(file);
+      if (info.isFile() && info.size < 500_000) {
+        const data = JSON.parse(await readFile(file, 'utf8'));
+        if (data.digest === createHash('sha256').update(doc.source).digest('hex')) {
+          for (const unit of doc.units) {
+            const aid = data.aids?.[unit.id];
+            if (typeof aid?.text === 'string' && Array.isArray(aid.related)) result.aids[unit.id] = {
+              text: aid.text.slice(0, 1500), related: aid.related.filter((id: unknown) => doc.units.some(u => u.id === id)).slice(0, 8),
+            };
+          }
+          for (const [offset, text] of Object.entries(data.descriptions ?? {})) {
+            if (/^\d+$/.test(offset) && typeof text === 'string') result.descriptions[offset] = text.slice(0,1000);
+          }
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('PDF reading aids unavailable');
+    }
+    if (this.structureWorker) {
+      if (this.linkCache?.assetId !== assetId) {
+        const data = runPdfHelper(this.structureWorker, ['links', path], undefined, 45_000);
+        this.linkCache = { assetId, data };
+        void data.catch(() => { if (this.linkCache?.data === data) this.linkCache = undefined; });
+      }
+      const pages = await this.linkCache.data;
+      if (Array.isArray(pages)) pages.forEach((list, i) => {
+        if (!Array.isArray(list)) return;
+        for (const url of list) {
+          if (typeof url !== 'string' || !URL.canParse(url)) continue;
+          const link = new URL(url);
+          if (['https:', 'http:'].includes(link.protocol) && !link.username && !link.password) result.links.push({ page: i+1, url });
+        }
+      });
+    }
+    return result;
+  }
+  async figures(doc: StudyDocument): Promise<PdfFigure[]> {
+    if (doc.pdf?.pages.some(p => p.scan)) return scanFigures(doc);
+    if (!doc.pdf?.pages.some(p => p.segments) || !this.structureWorker) return [];
+    const { assetId } = doc.pdf;
+    const path = this.path(assetId);
+    await verifyAsset(path, assetId);
+    if (this.figureCache?.assetId !== assetId) {
+      const data = runPdfHelper(this.structureWorker, ['figures', path], undefined, 45_000);
+      this.figureCache = { assetId, data };
+      void data.catch(() => { if (this.figureCache?.data === data) this.figureCache = undefined; });
+    }
+    return locateFigures(doc, await this.figureCache.data);
+  }
   private rendering: Promise<unknown> = Promise.resolve();
   private pending = 0;
   private readonly cache = new Map<string, string>();
@@ -107,24 +259,22 @@ export class PdfStore {
     if (!pages.some(p => p.segments)) return null;
     return { source, pdf: { assetId: pdf.assetId, pages } };
   }
-  async import(path: string, title: string, signal: AbortSignal): Promise<{ input: AddDocumentInput; rollback: () => Promise<void> }> {
+  async import(path: string, title: string, signal: AbortSignal, progress?: Progress): Promise<{ input: AddDocumentInput; rollback: () => Promise<void> }> {
     signal.throwIfAborted();
-    let bytes: Buffer;
+    await storing(mkdir(this.directory, { recursive: true }));
+    const temporary = join(this.directory, randomUUID() + '.tmp');
+    let assetId: string;
     try {
-      bytes = await readPdfBytes(path, signal);
+      assetId = await copyAndHash(path, signal, temporary);
     } catch (error) {
+      await rm(temporary, { force: true });
       if (error instanceof Error && /[가-힣]/.test(error.message)) throw error;
       throw new Error('PDF 파일을 읽을 수 없습니다. 파일 권한을 확인하세요.');
     }
-    if (bytes.length > MAX_PDF_BYTES || !bytes.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error('올바른 40MB 이내 PDF 파일을 선택하세요.');
-    const assetId = hash(bytes);
     const destination = this.path(assetId);
     let created = false;
-    const temporary = join(this.directory, `${assetId}.${randomUUID()}.tmp`);
     try {
-      await mkdir(this.directory, { recursive: true, mode: 0o700 });
       try {
-        await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
         try { await link(temporary, destination); created = true; }
         catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
@@ -146,7 +296,21 @@ export class PdfStore {
     };
     try {
       signal.throwIfAborted();
-      const raw = await runPdfHelper(this.executable, ['inspect', destination], signal);
+      const total = typeof this.executable === 'string' ? await runPdfHelper(this.executable, ['count', destination], signal) : undefined;
+      const cache = join(this.directory, '.ocr-v1-' + assetId);
+      const large = typeof total === 'number' && Number.isInteger(total) && total > 30 && total <= MAX_PDF_PAGES;
+      if (large) {
+        for (const item of await readdir(this.directory)) {
+          if (!/^\.ocr-v1-[a-f0-9]{64}$/.test(item)) continue;
+          const dir = join(this.directory, item);
+          if ((await lstat(dir)).mtimeMs < Date.now() - 7*86400000) await rm(dir, { recursive: true, force: true });
+        }
+        progress?.({ completed: 0, total, preview: [] });
+      }
+      const raw = large && typeof this.executable === 'string'
+        ? await inspectBook(this.executable, destination, cache, total, signal, progress)
+        : await runPdfHelper(this.executable, ['inspect', destination], signal);
+      signal.throwIfAborted();
       if (!Array.isArray(raw) || !raw.length || raw.length > MAX_PDF_PAGES || raw.some(p => !p || typeof p.text !== 'string' || !['text', 'ocr', 'empty'].includes(p.method))) throw new Error('PDF 추출 결과가 잘못되었습니다.');
       let layout: unknown;
       if (this.structureWorker && raw.some(p => p.method === 'text')) {
@@ -156,7 +320,9 @@ export class PdfStore {
           console.warn('Tagged PDF analysis unavailable. Using platform text extraction.');
         }
       }
-      const result = pdfSource(raw as { text: string; method: PdfPage['method'] }[], layout);
+      const result = large && raw.some(p => p.lines) ? scanSource(raw as ScanPage[], layout) : pdfSource(raw as { text: string; method: PdfPage['method'] }[], layout);
+      signal.throwIfAborted();
+      if (large) await rm(cache, { recursive: true, force: true });
       signal.throwIfAborted();
       return { input: { title, goal: '', source: result.source, pdf: { assetId, pages: result.pages } }, rollback };
     } catch (error) {

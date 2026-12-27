@@ -8,6 +8,7 @@ import type { DocumentSummary, DueReview, LibraryScope } from '../shared/types.j
 import { useEffect, useRef, useState } from 'react';
 import { AddDocumentDialog } from './AddDocumentDialog.js';
 import { FileImportDialog } from './FileImportDialog.js';
+import { readingConcepts, conceptIndex } from '../learning/pdf-concepts.js';
 import { PdfOriginal, VisualEvidenceList } from './PdfReader.js';
 import { WorkspaceLayout, PanelDivider, useWorkspace, type WorkspaceMode } from './WorkspaceLayout.js';
 import { AuxiliaryPanel, SourceQuestionsProvider, useSourceQuestions } from './SourceQuestions.js';
@@ -320,6 +321,15 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   // Keep it under its original local draft key until an explicit save.
   const saveUnratedDraft = () => recall?.reviewAt || recall?.feedback ? Promise.resolve() : saveDraft();
   const goToDocument = (documentId: string) => run(async () => { await saveUnratedDraft(); await bridge.study({ type: 'select-document', documentId }); setLegacy(false); });
+  const readingPlace = (id: string, position: number, total: number) => {
+    const doc = state?.library.documents.find(d => d.id === id);
+    const groups = doc && readingConcepts(doc);
+    if (doc && groups?.length && doc.units[position]) {
+      const current = groups[conceptIndex(groups, doc.units[position]!.id)]!;
+      return current.reference ? t('concept.reference') : t('concept.position', { index: current.number!, total: groups.filter(g => !g.reference).length });
+    }
+    return t('read.place', { index: position + 1, total });
+  };
   const goToUnit = (position: number) => {
     if (!activeDocument) return;
     run(async () => { await saveUnratedDraft(); await bridge.study({ type: 'select-unit', documentId: activeDocument.id, position }); });
@@ -409,7 +419,7 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
         <button className={`review-button ${due.length ? 'has-due' : ''}`} disabled={pending || !!state.busy || due.length === 0} onClick={startReview}><span>{t('library.dueToday')}</span><strong>{formatNumber(due.length)}</strong></button>
         <nav className="document-list" aria-label={t('library.documents')}>
           {activeDocuments.map(document => <div className="document-row" key={document.id}><button className={`document-item ${document.id === activeDocument?.id ? 'active' : ''}`} aria-current={document.id === activeDocument?.id ? 'true' : undefined} disabled={pending} onClick={() => goToDocument(document.id)}><span className="document-name">{document.title}</span>
-            {!legacy && document.studyPosition !== undefined && <span className="reading-position">{t('read.place', { index: document.studyPosition + 1, total: document.unitCount })}</span>}
+            {!legacy && document.studyPosition !== undefined && <span className="reading-position">{readingPlace(document.id, document.studyPosition, document.unitCount)}</span>}
             <span className="document-progress">{legacy ? t('library.documentProgress', { count: document.readCount, total: document.unitCount, active: document.recallCount }) : t('ux.noteCount', { count: document.noteCount ?? 0 })}</span>
             {nextReviews.has(document.id) && <span className="document-progress">{t('review.next', {
               date: formatDate(nextReviews.get(document.id)!, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })

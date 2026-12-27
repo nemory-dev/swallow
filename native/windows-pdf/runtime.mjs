@@ -46,7 +46,7 @@ async function render(page, document, longest, format) {
 
 // Resolve marked content in the accessibility tree's reading order. Never infer
 // missing columns from spaces: rejected pages retain the platform extraction.
-export function taggedBlocks(tree, items) {
+export function taggedBlocks(tree, items, figures) {
   if (!tree || !Array.isArray(items) || items.length > 100000) return null;
   const stack = [], marked = new Map(), blocks = [];
   for (const item of items) {
@@ -113,6 +113,13 @@ export function taggedBlocks(tree, items) {
   }
   function walk(node) {
     if (node.role === 'Table') return tableBlock(node);
+    if (figures && ['Figure', 'Formula'].includes(node.role)) {
+      const ids = (node.children ?? []).filter(c => c.type === 'content').map(c => Number(c.id.match(/_mc(\d+)$/)?.[1]));
+      for (const id of ids) {
+        const box = figures.get(id);
+        if (box) blocks.push({ kind: 'figure', box, alt: clean(String(node.alt ?? '')).slice(0, 1000) });
+      }
+    }
     const heading = /^H[1-6]?$/.test(node.role);
     if (heading || ['P', 'LI', 'Caption', 'Code', 'Formula', 'Figure'].includes(node.role) || node.type === 'content') {
       const text = clean(consume(node));
@@ -125,16 +132,58 @@ export function taggedBlocks(tree, items) {
   return blocks;
 }
 
+// Walk graphics state in display order. The MCID links a painted object to
+// its position in the logical reading order, independently of page breaks.
+export function figureBoxes(viewport, operators, { OPS, Util }) {
+  const saved = [], tags = [], boxes = new Map();
+  let matrix = viewport.transform;
+  for (const [i, op] of operators.fnArray.entries()) {
+    const args = operators.argsArray[i];
+    if (op === OPS.save) saved.push(matrix);
+    else if (op === OPS.restore) matrix = saved.pop();
+    else if (op === OPS.transform) matrix = Util.transform(matrix, args);
+    else if (op === OPS.beginMarkedContentProps || op === OPS.beginMarkedContent) tags.push(args?.[1]);
+    else if (op === OPS.endMarkedContent) tags.pop();
+    else if (op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject) {
+      const id = tags.findLast(Number.isInteger);
+      if (id === undefined) continue;
+      const [a,b,c,d,e,f] = matrix;
+      const x = [e,e+a,e+c,e+a+c].map(v => v / viewport.width);
+      const y = [f,f+b,f+d,f+b+d].map(v => v / viewport.height);
+      const left = Math.max(0, Math.min(...x)), top = Math.max(0, Math.min(...y));
+      const width = Math.min(1, Math.max(...x)) - left, height = Math.min(1, Math.max(...y)) - top;
+      if (boxes.has(id)) boxes.set(id, null); // Multiple paints cannot be isolated reliably.
+      else if (width > 0.01 && height > 0.01) boxes.set(id, [left, top, width, height]);
+    }
+  }
+  return boxes;
+}
+
+async function figureAnchors(page, tree, pdf) {
+  const hasFigure = node => ['Figure','Formula'].includes(node.role) || node.children?.some(hasFigure);
+  if (!tree || !hasFigure(tree)) return [];
+  const boxes = figureBoxes(page.getViewport({ scale: 1 }), await page.getOperatorList(), pdf);
+  const blocks = taggedBlocks(tree, (await page.getTextContent({ includeMarkedContent: true })).items, boxes);
+  if (!blocks) return [];
+  return blocks.flatMap((block, i) => {
+    if (block.kind !== 'figure') return [];
+    const before = blocks.slice(0, i).findLast(b => b.kind !== 'figure');
+    const after = blocks.slice(i + 1).find(b => b.kind !== 'figure');
+    return [{ box: block.box, alt: block.alt, before: (before?.text ?? before?.rows?.at(-1).join('\t') ?? '').slice(-100),
+      after: (after?.text ?? after?.rows?.[0].join('\t') ?? '').slice(0, 100) }];
+  });
+}
+
 export async function processPdf(command, path, pageNumber) {
-  if (!['inspect', 'render', 'structure'].includes(command) || typeof path !== 'string' ||
-      (command === 'render' && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 300))) fail('request');
+  if (!['inspect', 'render', 'structure', 'figures', 'links'].includes(command) || typeof path !== 'string' ||
+      (command === 'render' && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 600))) fail('request');
   let bytes;
   try {
     const info = await stat(path);
     if (!info.isFile() || !info.size) fail('invalid');
-    if (info.size > 40_000_000) fail('size');
+    if (info.size > 256_000_000) fail('size');
     bytes = await readFile(path);
-    if (bytes.length > 40_000_000) fail('size');
+    if (bytes.length > 256_000_000) fail('size');
     if (!bytes.subarray(0, 1024).includes(Buffer.from('%PDF-'))) fail('invalid');
   } catch (error) { if (error instanceof PdfFailure) throw error; fail('invalid'); }
   let pdf, runtime;
@@ -154,18 +203,24 @@ export async function processPdf(command, path, pageNumber) {
   let document, ocr;
   try {
     document = await task.promise;
-    if (document.numPages < 1 || document.numPages > 300) fail('pages');
+    if (document.numPages < 1 || document.numPages > 600) fail('pages');
     const metadata = await document.getMetadata();
     if (metadata.info?.EncryptFilterName) fail('encrypted');
-    if (command === 'structure') {
+    if (command === 'structure' || command === 'figures' || command === 'links') {
       const result = [];
       let size = 0;
       for (let i = 1; i <= document.numPages; i++) {
         const page = await document.getPage(i);
         let blocks = null;
         try {
+          if (command === 'links') {
+            blocks = [...new Set((await page.getAnnotations()).map(a => a.url).filter(url =>
+              typeof url === 'string' && url.length <= 2048 && /^https?:\/\//i.test(url)))].slice(0, 100);
+          } else {
           const tree = await page.getStructTree();
-          if (tree) blocks = taggedBlocks(tree, (await page.getTextContent({ includeMarkedContent: true })).items);
+          if (command === 'figures') blocks = await figureAnchors(page, tree, pdf);
+          else if (tree) blocks = taggedBlocks(tree, (await page.getTextContent({ includeMarkedContent: true })).items);
+          }
         } catch {
           // Broken or excessively deep structure must not prevent reading the page.
           blocks = null;

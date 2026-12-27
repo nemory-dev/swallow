@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { localProvider } from './helpers/local-provider.js';
 import { qualityReply } from './helpers/quality-review.js';
 import type { CoachInputMessage, CoachRequest, SourceQuestionInput, SourceQuestionNote } from '../src/shared/types.js';
+import { PublicError } from '../src/shared/public-errors.js';
 import { validateSourceQuestionInput, validateSourceQuestionNote } from '../src/learning/source-question.js';
 
 const cleanups: (() => unknown | Promise<unknown>)[] = [];
@@ -164,6 +165,29 @@ describe('선택한 원문 질문 서비스', () => {
     const result = await service.askSourceQuestion({ ...selection('pdf'), start, end: start + quote.length });
     expect(result.quote).toBe(quote);
     expect(JSON.stringify(requests)).not.toMatch(/input_image|페이지 메모|PDF 제목|비공개 앞부분|비공개 뒷부분/);
+  });
+  it('로컬 모델에는 그림을 승인 없이 함께 보내고 이미지를 못 읽으면 글만으로 답한다', async () => {
+    const { service, store, client, requests } = await setup();
+    const pdf = pdfSource([{ text: source, method: 'text' }]);
+    const document = createDocument({ title: 'PDF', source: pdf.source, goal: '', pdf: { assetId: 'a'.repeat(64), pages: pdf.pages } }, { id: 'pdf' });
+    await store.addDocument(document); await service.study({ type: 'select-document', documentId: document.id });
+    const quote = selection('pdf').quote, start = document.source.indexOf(quote);
+    const input = { ...selection('pdf'), start, end: start + quote.length, imageOffset: start }, crop = async () => 'data:image/jpeg;base64,/9j/2Q==';
+    const original = client.streamResponse;
+    client.streamResponse = async request => {
+      const content = (request.input as CoachInputMessage[])[1]!.content;
+      if (typeof content === 'string') return original(request);
+      return original({ ...request, input: (request.input as CoachInputMessage[]).map(m => typeof m.content === 'string' ? m : { ...m, content: (m.content[0] as { text: string }).text }) as CoachInputMessage[] });
+    };
+    expect((await service.askSourceQuestion(input, crop)).imageOffset).toBe(start);
+    client.streamResponse = async request => {
+      if (JSON.stringify(request.input).includes('input_image')) throw new PublicError('public.localVision');
+      return original(request);
+    };
+    requests.length = 0;
+    const textOnly = await service.askSourceQuestion(input, crop);
+    expect(textOnly.answer).toBeTruthy(); expect(textOnly.imageOffset).toBeUndefined(); expect(requests.length).toBeGreaterThan(0);
+    expect((await service.askSourceQuestion(input, async () => { throw new Error('원본 없음'); })).imageOffset).toBeUndefined();
   });
   it('질문 노트 저장 실패는 이전 노트와 원문을 유지하고 같은 답변으로 재시도할 수 있다', async () => {
     const { store, service, id } = await setup();

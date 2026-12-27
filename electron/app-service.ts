@@ -197,6 +197,13 @@ export class AppService {
   async deleteFolder(id: string) { await this.store.deleteFolder(id); this.refreshMetadata(); this.publish(); }
   async moveDocument(id: string, folderId: string | null) { await this.store.moveDocument(id, folderId); this.refreshMetadata(); this.publish(); }
   searchLibrary(query: string, scope?: LibraryScope) { if (this.startupError) throw this.startupError; return this.store.search(query, scope); }
+  async savePdfCard(input: import('../src/shared/types.js').PdfCardInput) {
+    if (!input || input.documentId !== this.state.library.activeDocumentId || this.state.busy) throw new PublicError('public.contextChanged');
+    const note = await this.store.savePdfCard(input);
+    this.refreshMetadata();
+    this.publish();
+    return note;
+  }
   getStudyNote(noteId: string) {
     requireText(noteId, '노트 ID', 512);
     return this.store.getStudyNote(noteId);
@@ -335,13 +342,16 @@ export class AppService {
     if (!result) throw new Error('용어 설명을 완료하지 못했습니다. 다시 시도하세요.');
     return result;
   }
-  async askSourceQuestion(input: SourceQuestionInput): Promise<SourceQuestionNote> {
+  async askSourceQuestion(input: SourceQuestionInput, crop?: (doc: StudyDocument, offset: number, signal: AbortSignal) => Promise<string>): Promise<SourceQuestionNote> {
     if (!input || typeof input !== 'object') throw new PublicError('public.sourceQuestionInvalid');
     const doc = structuredClone(getDocument(this.state.library, input.documentId));
     const selected = validateSourceQuestionInput(input, doc);
     if (this.state.library.activeDocumentId !== doc.id) throw new PublicError('public.contextChanged');
     const model = this.requireStudyAI(), language = this.responseLanguage();
+    const local = this.modelProviders.get(model) === 'ollama';
     if (selected.webSearch && this.modelProviders.get(model) !== 'chatgpt') throw new PublicError('public.questionSearchProvider');
+    // Checked here as well as in the UI: the model can change after an image was attached for a local one.
+    if (selected.imageOffset !== undefined && !local && input.imageConsent !== true) throw new PublicError('public.imageConsent');
     const revision = selected.webSearch ? SOURCE_SEARCH_REVISION : STUDY_GUIDE_REVISION;
     const identity = this.resultIdentity(model, language, revision);
     const generation = this.connectionGeneration, attempt = this.requestGeneration;
@@ -355,22 +365,36 @@ export class AppService {
         || this.store.sourceReference(doc.id, selected.unitId).sourceHash !== sourceHash) throw new PublicError('public.contextChanged');
       validateSourceQuestionInput(selected, getDocument(this.state.library, doc.id));
     };
-    // Construct the minimal document explicitly: no title, surrounding source, PDF, notes, or learner answers can escape.
-    const source = selected.quote;
+    // Send only the selection, previewed evidence and explicitly requested local crop.
+    const source = selected.context ? selected.quote + '\n\n' + selected.context : selected.quote;
     const isolated: StudyDocument = { id: doc.id, title: '', source, goal: '', createdAt: doc.createdAt,
       units: [{ id: selected.unitId, start: 0, end: source.length, text: source, section: '' }], position: 0, readUnitIds: [], guides: {}, recalls: {} };
     this.state.busy = request; this.state.streamText = ''; this.state.notice = null; this.publish();
     try {
       ensureCurrent();
       if (selected.webSearch) {
-        const response = await answerWithSearch(this.chatgpt!, selected, model, language, controller.signal);
+        const response = await answerWithSearch(this.chatgpt!, { ...selected, quote: source }, model, language, controller.signal);
         ensureCurrent();
         return validateSourceQuestionNote({ ...selected, id: crypto.randomUUID(), answer: response.text, search: response.webSearch,
           model, identity, createdAt: new Date().toISOString() }, doc);
       }
-      const guide = await this.coach.run('guide', isolated, selected.unitId, () => {}, model, { sourceQuestion: selected.question, responseLanguage: language }) as ReadingGuide;
+      let selectedImage: string | undefined;
+      if (selected.imageOffset !== undefined) {
+        if (!crop) throw new PublicError('public.localPdf');
+        // An approved image must arrive; one attached automatically must not block a text answer.
+        try { selectedImage = await crop(doc, selected.imageOffset, controller.signal); }
+        catch (error) { if (!local) throw error; }
+        ensureCurrent();
+      }
+      const ask = () => this.coach.run('guide', isolated, selected.unitId, () => {}, model, { selectedImage, sourceQuestion: selected.question, responseLanguage: language }) as Promise<ReadingGuide>;
+      const guide = await ask().catch(error => {
+        if (!selectedImage || !(error instanceof PublicError) || error.code !== 'public.localVision') throw error;
+        ensureCurrent(); selectedImage = undefined;
+        return ask();
+      });
       ensureCurrent();
-      return validateSourceQuestionNote({ ...selected, id: crypto.randomUUID(),
+      // imageOffset is kept only when the model really received the image.
+      return validateSourceQuestionNote({ ...selected, imageOffset: selectedImage ? selected.imageOffset : undefined, id: crypto.randomUUID(),
         answer: [guide.overview, ...guide.keyPoints.map(point => `${point.title}: ${point.explanation}`)].join('\n\n'), model, identity, createdAt: new Date().toISOString() }, doc);
     } finally {
       if (this.studyController === controller) this.studyController = null;

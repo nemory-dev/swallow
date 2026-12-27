@@ -1,13 +1,12 @@
-import { unitPage } from '../learning/pdf.js';
-import type { StudyDocument } from '../shared/types.js';
-import { useMemo, useState } from 'react';
+import type { ReadingConcept } from '../learning/pdf-concepts.js';
+import { useState } from 'react';
 import { tableCells } from '../learning/pdf-study.js';
 import { useLanguage } from './LanguageContext.js';
 
 type Table = NonNullable<ReturnType<typeof tableCells>>;
 
-export function PdfStudyTable({ table, start = 0, practice = false }: {
-  table: Table; start?: number; practice?: boolean;
+export function PdfStudyTable({ table, start = 0, practice = false, starts }: {
+  table: Table; starts?: number[]; start?: number; practice?: boolean;
 }) {
   const { t } = useLanguage();
   const [column, setColumn] = useState(1);
@@ -18,6 +17,7 @@ export function PdfStudyTable({ table, start = 0, practice = false }: {
   // Both a tab and a row separator occupy one UTF-16 position, including after a blank cell.
   let offset = start + (title ? title.length + 1 : 0);
   const lines = rows.map((row, i) => <tr key={i}>{row.map((text, j) => {
+    if (j === 0 && starts) offset = starts[i]!;
     const from = offset;
     offset += text.length + 1;
     const Cell = i && j ? 'td' : 'th';
@@ -48,27 +48,40 @@ export function PdfStudyTable({ table, start = 0, practice = false }: {
   </div>;
 }
 
-export function NoteExcerpt({ text, page }: { text: string; page?: number }) {
-  const table = page && tableCells(text);
-  return table ? <PdfStudyTable table={table} /> : <p className="preserve-text" lang="">{text}</p>;
+export function NoteExcerpt({ text, page, pdf = !!page }: { text: string; page?: number; pdf?: boolean }) {
+  if (!pdf || !text.includes('\t')) return <p className="preserve-text" lang="">{text}</p>;
+  const blocks: (string | Table)[] = [];
+  for (const part of text.split(/\n\n/)) {
+    if (!part) continue;
+    const table = tableCells(part);
+    const prev = blocks.at(-1);
+    if (table && prev && typeof prev !== 'string' && prev.title === table.title &&
+        prev.rows[0]!.join('\t') === table.rows[0]!.join('\t')) {
+      prev.rows.push(...table.rows.slice(1));
+    } else blocks.push(table ?? part);
+  }
+  return <>{blocks.map((block, i) => typeof block === 'string'
+    ? <p key={i} className="preserve-text" lang="">{block}</p>
+    : <PdfStudyTable key={i} table={block} />)}</>;
 }
 
-export function PdfContents({ doc, selected, disabled, jump }: {
-  doc: StudyDocument; selected: string; disabled: boolean; jump: (id: string) => void;
+export function PdfContents({ groups, selected, disabled, jump }: {
+  groups: ReadingConcept[]; selected: ReadingConcept; disabled: boolean; jump: (id: string) => void;
 }) {
   const { t } = useLanguage();
-  const options = useMemo(() => doc.units.map((unit, index) => {
-    const page = unitPage(doc, unit);
-    const table = page?.segments && tableCells(unit.text);
-    const first = table?.rows[1]?.[0];
-    const last = table?.rows.at(-1)?.[0];
-    const detail = first ? [first, last !== first && last].filter(Boolean).join(' – ')
-      : unit.text.replace(/^# PDF \d+쪽\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 32);
-    const section = page?.segments && !detail.startsWith(unit.section) && unit.section;
-    return <option value={unit.id} key={unit.id}>
-      {[index + 1, page && t('pdf.page', { page: page.page }), section, detail].filter(Boolean).join(' · ')}
-    </option>;
-  }), [doc, t]);
-  return <select className="pdf-contents" aria-label={t('pdf.contents')} disabled={disabled} value={selected}
-    onChange={event => jump(event.target.value)}>{options}</select>;
+  const options = groups.map(({ firstPage, lastPage, title, units, number }) => {
+    const page = t('pdf.page', { page: firstPage }) + (firstPage === lastPage ? '' : ' – ' + t('pdf.page', { page: lastPage }));
+    return <option value={units[0]!.id} key={units[0]!.id}>{number ?? t('concept.reference')} · {page} · {title}</option>;
+  });
+  const first = groups.find(g => !g.reference);
+  return <><select className="pdf-contents"  aria-label={t('pdf.contents')} disabled={disabled} value={selected.units[0]!.id}
+    onChange={event => jump(event.target.value)}>{options}</select>
+    {selected.reference && first && <button className="text-button" disabled={disabled} onClick={() => jump(first.units[0]!.id)}>{t('concept.read')}</button>}
+    {groups.at(-1)!.lastPage > 40 && <input className="concept-page" type="number" min={1} max={groups.at(-1)!.lastPage}
+      aria-label={t('concept.page')} placeholder={t('concept.page')} disabled={disabled} onKeyDown={event => {
+        if (event.key !== 'Enter') return;
+        const n = event.currentTarget.valueAsNumber;
+        const target = groups.find(g => g.firstPage <= n && g.lastPage >= n);
+        if (target) { jump(target.units[0]!.id); event.currentTarget.value = ''; }
+      }} />}</>;
 }

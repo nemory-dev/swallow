@@ -40,12 +40,12 @@ export function PdfPassageSource({ bridge, doc, unit, pending, children, count }
   </>;
 }
 
-export function PdfOriginal(props: React.ComponentProps<typeof PdfReader>) {
+export function PdfOriginal({ collapsed, ...props }: React.ComponentProps<typeof PdfReader> & { collapsed?: boolean }) {
   const { t } = useLanguage();
   const page = unitPage(props.doc, props.unit);
   const [shown, setShown] = useState(!!props.requestedPage);
   useEffect(() => { if (props.requestedPage) setShown(true); }, [props.requestedPage]);
-  if (!page?.segments) return <PdfReader {...props} />;
+  if (!page || (!collapsed && !page.segments)) return <PdfReader {...props} />;
   return <details className="study-pdf" open={shown} onToggle={event => setShown(event.currentTarget.open)}>
     <summary>{t('pdf.original', { page: page.page })}</summary>
     {shown && <PdfReader {...props} />}

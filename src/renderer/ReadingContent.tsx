@@ -62,7 +62,7 @@ export function ReadingContent({ bridge, doc, unit, onRead, onRecall, pending }:
     {aloud ? <section className="aloud-reader" aria-label={t('speech.practice')}>
       <div className="aloud-heading"><strong>{t('speech.readYourself')}</strong><span>{formatNumber(position + 1)} / {formatNumber(passages.length)}</span></div>
       <p className="small-copy">{t('speech.practiceHelp')}</p>
-      <SourceExcerpt doc={doc} start={unit.start + passages.slice(0, position).join('').length} text={passages[position] ?? ''} className="source-text aloud-passage" />
+      <SourceExcerpt bridge={bridge} doc={doc} start={unit.start + passages.slice(0, position).join('').length} text={passages[position] ?? ''} className="source-text aloud-passage" />
       {completed ? <div className="aloud-complete" role="status"><p>{t('speech.practiceComplete')}</p><button className="primary-button" onClick={onRecall}>{t('speech.hideRecall')}</button></div> : <div className="aloud-actions">
         <button className="text-button" disabled={position === 0 || pending} onClick={() => setPosition(value => value - 1)}>{t('speech.previousPart')}</button>
         <button className="primary-button" disabled={pending} onClick={() => {
@@ -70,6 +70,6 @@ export function ReadingContent({ bridge, doc, unit, onRead, onRecall, pending }:
           else void onRead().then(success => { if (success) setCompleted(true); });
         }}>{position === passages.length - 1 ? t('speech.readComplete') : t('speech.readPart')}</button>
       </div>}
-    </section> : <SourceExcerpt doc={doc} start={unit.start} text={unit.text} className="source-text" />}
+    </section> : <SourceExcerpt bridge={bridge} doc={doc} start={unit.start} text={unit.text} className="source-text" />}
   </>;
 }

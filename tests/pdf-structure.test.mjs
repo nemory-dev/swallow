@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { taggedBlocks } from '../native/windows-pdf/runtime.mjs';
+import { figureBoxes, taggedBlocks } from '../native/windows-pdf/runtime.mjs';
 
 const leaf = id => ({ type: 'content', id });
 const cell = (id, column) => ({ role: 'TD', headers: [column], children: [leaf(id)] });
@@ -23,4 +23,20 @@ describe('PDF 구조와 표시 순서가 다른 경우', () => {
     expect(taggedBlocks(tree, [...content, { str: '빠진 본문' }])).toBeNull();
     expect(taggedBlocks(null, content)).toBeNull();
   });
+});
+
+it('수식의 좌표를 쪽 비율로 바꾸고 중복이나 태그 없는 이미지는 제외한다', async () => {
+  const { OPS, Util } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const ops = [];
+  for (const id of [1, 2, 2, undefined]) {
+    ops.push([OPS.save], [OPS.beginMarkedContentProps, ['Formula', id]],
+      [OPS.transform, [50, 25, 0, 25, 25, 50]], [OPS.paintImageXObject], [OPS.endMarkedContent], [OPS.restore]);
+  }
+  const boxes = figureBoxes({ width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] },
+    { fnArray: ops.map(op => op[0]), argsArray: ops.map(op => op[1]) }, { OPS, Util });
+  expect(boxes.get(1)).toEqual([.25, 0, .5, .5]);
+  expect(boxes.get(2)).toBeNull();
+  expect(boxes.size).toBe(2);
+  const figure = { role: 'Formula', alt: '식 1', children: [leaf('p1_mc1')] };
+  expect(taggedBlocks(figure, [], boxes)).toEqual([{ kind: 'figure', alt: '식 1', box: boxes.get(1) }]);
 });

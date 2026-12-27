@@ -37,11 +37,21 @@ export interface AIResultIdentity {
 }
 export type Rating = 'again' | 'hard' | 'good';
 export interface ReadingUnit { id: string; start: number; end: number; text: string; section: string }
-export interface PdfSegment { end: number; section: string; table?: true }
-export interface PdfPage { segments?: PdfSegment[]; page: number; start: number; end: number; method: 'text' | 'ocr' | 'empty'; note?: string }
+export interface PdfResources {
+  links: { page: number; url: string }[];
+  aids: Record<string, { text: string; related: string[] }>;
+  descriptions: Record<string, string>;
+}
+export interface PdfFigure { scanKind?: ScanRegion["kind"]; page: number; offset: number; alt: string; box: [number, number, number, number] }
+export interface ScanRegion {
+  kind: 'figure' | 'formula' | 'table' | 'code' | 'uncertain';
+  top: number; bottom: number;
+}
+export interface PdfSegment { region?: ScanRegion; end: number; section: string; table?: true }
+export interface PdfPage { scan?: true; segments?: PdfSegment[]; page: number; start: number; end: number; method: 'text' | 'ocr' | 'empty'; note?: string }
 export interface PdfSource { assetId: string; pages: PdfPage[] }
 export interface VisualEvidence { page: number; description: string; uncertainty: string }
-export interface PdfImportState { status: 'idle' | 'importing' | 'saving'; message: string }
+export interface PdfImportState { completed?: number; total?: number; preview?: string[]; status: 'idle' | 'importing' | 'saving'; message: string }
 export interface ReadingGuide {
   identity?: AIResultIdentity;
   visualEvidence?: VisualEvidence[];
@@ -62,8 +72,9 @@ export interface SourceTranslation {
   sentenceEnds?: { sourceEnd: number; textEnd: number }[];
 }
 /** UTF-16 offsets into the immutable document source; unitId anchors the selection start. */
-export interface SourceSelection { documentId: string; unitId: string; start: number; end: number; quote: string }
-export interface SourceQuestionInput extends SourceSelection { question: string; webSearch?: boolean }
+export interface SourceSelection { context?: string; documentId: string; unitId: string; start: number; end: number; quote: string }
+export interface PdfCardInput extends SourceSelection { question: string; answer: string; figureOffset?: number }
+export interface SourceQuestionInput extends SourceSelection { imageOffset?: number; /** Per-question approval to send the image outside this device; never stored. */ imageConsent?: true; question: string; webSearch?: boolean }
 /** Generated answers stay temporary until an explicit save-question-note action. */
 export interface SourceQuestionNote extends SourceQuestionInput {
   id: string; answer: string; model: string; identity: AIResultIdentity; createdAt: string;
@@ -139,6 +150,7 @@ export type UnfinishedStep = 'check' | 'note';
 export type UnfinishedStudy = Omit<StudySession, 'resumeStep' | 'parked' | 'step'> & { step: UnfinishedStep };
 export interface LearningAttempt { question: string; answer: string }
 export interface StudyNote {
+  selection?: { context?: string; start: number; end: number; figureOffset?: number };
   /** Optional review prompt, independent of the question used for feedback. */
   reviewQuestion?: string;
   responseLanguage?: ResponseLanguage; guideIdentity?: AIResultIdentity;
@@ -157,8 +169,8 @@ export type SessionAction =
   | { type: 'answer'; documentId: string; answer: string; unknown: boolean }
   | { type: 'relearn'; documentId: string; answer: string }
   // `answer` hands over the current draft. Without it an unfinished passage cannot be left.
-  | { type: 'next'; documentId: string; answer?: string }
-  | { type: 'previous'; documentId: string; answer?: string }
+  | { type: 'next'; documentId: string; answer?: string; fragment?: boolean }
+  | { type: 'previous'; documentId: string; answer?: string; fragment?: boolean }
   | { type: 'pdf-section'; documentId: string; unitId: string; answer?: string }
   | { type: 'resume'; documentId: string; unitId: string; passageIndex: number; answer: string }
   | { type: 'add-term'; documentId: string; term: TermNote };
@@ -244,6 +256,9 @@ export interface SwallowBridge {
   getState(): Promise<AppState>;
   onState(listener: (state: AppState) => void): () => void;
   addDocument(input: AddDocumentInput): Promise<void>;
+  savePdfCard?(input: PdfCardInput): Promise<StudyNote>;
+  pdfResources?(documentId: string): Promise<PdfResources>;
+  pdfFigures?(documentId: string): Promise<PdfFigure[]>;
   studyPdfCopy?(documentId: string): Promise<void>;
   importDocument(folderId?: string | null): Promise<void>;
   cancelImport(): Promise<void>;

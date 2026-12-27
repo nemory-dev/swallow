@@ -184,3 +184,19 @@ describe('Ollama loopback 계약', () => {
     finally { if (old === undefined) delete process.env.HTTP_PROXY; else process.env.HTTP_PROXY = old; }
   });
 });
+describe('로컬 이미지 질문', () => {
+  const withImage = (model: string) => ({ ...request(model), input: [{ role: 'developer' as const, content: '코치 지침' }, { role: 'user' as const, content: [{ type: 'input_text' as const, text: '그림 질문' }, { type: 'input_image' as const, image_url: 'data:image/jpeg;base64,/9j/2Q==', detail: 'high' as const }] }] });
+  it('이미지를 지원하는 모델에만 그림을 보내고 아니면 구분되는 오류로 알린다', async () => {
+    const plain = await fixture();
+    await expect(plain.provider.streamResponse(withImage(plain.provider.state.models[0]!.slug))).rejects.toMatchObject({ code: 'public.localVision' });
+    expect(plain.calls.some(call => call.path === '/api/chat')).toBe(false);
+    const vision = await fixture((req, res) => {
+      if (req.url === '/api/show') res.end(JSON.stringify({ ...metadata, capabilities: ['completion', 'vision'] }));
+      else if (req.url === '/api/chat') res.end(JSON.stringify({ model: local.name, done: true, done_reason: 'stop', message: { role: 'assistant', content: '{}' } }));
+      else return false;
+      return true;
+    });
+    await vision.provider.streamResponse(withImage(vision.provider.state.models[0]!.slug));
+    expect(vision.calls.find(call => call.path === '/api/chat')!.body.messages[1]).toEqual({ role: 'user', content: '그림 질문', images: ['/9j/2Q=='] });
+  });
+});

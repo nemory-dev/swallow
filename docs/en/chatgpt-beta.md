@@ -27,7 +27,7 @@ OpenAI determines eligible accounts, plans, workspaces, regions, models and limi
 
 ## Data and account restrictions
 
-Selected source passages, necessary preceding context, questions, answers and instructions are sent to OpenAI. Explanation review and translation splitting/regeneration can produce multiple requests per action. PDF translation sends extracted text, not page images; image explanation is unsupported. Compare AI results with the original.
+Selected source passages, necessary preceding context, questions, answers and instructions are sent to OpenAI. Explanation review and translation splitting/regeneration can produce multiple requests per action. PDF translation sends extracted text, not page images. In the current `main` source (next beta), a figure question can include one crop that you approve; published builds up to 0.1.4 send no images. The selected model must support image input. Compare AI results with the original.
 
 Credentials are handled only in the Electron main process and saved in an OS-protected encrypted file. Authentication/encryption failure stops the connection. User-requested OS key-store access is asynchronous with a 30-second wait limit. Replacing an unsigned/ad-hoc Mac beta may trigger another Keychain prompt; you decide whether to approve. Starting the app or learning without AI does not request Keychain access.
 

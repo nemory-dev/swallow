@@ -2,7 +2,9 @@ import ipaddr from 'ipaddr.js';
 import type { EvidenceReference, LearningAttempt, SessionAction, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyStep, StudyWorkspace, TermNote, UnfinishedStep, UnfinishedStudy } from '../shared/types.js';
 import { getUnit } from './document.js';
 import { requireText, validateFeedback, validateGuide } from './guide.js';
-import { unitPage } from './pdf.js';
+import { MAX_SOURCE_SELECTION, validateSourceSelection } from './source-question.js';
+import { readingConcepts, conceptIndex } from './pdf-concepts.js';
+import { MAX_PDF_PAGES, unitPage } from './pdf.js';
 import { readingPassages, validateSourceUrl } from './reading.js';
 import { validateAIResultIdentity, validateResponseLanguage } from '../shared/ai-identity.js';
 import type { ResponseLanguage } from '../shared/types.js';
@@ -100,6 +102,16 @@ export function previousStudyLocation(doc: StudyDocument, session: Pick<StudySes
   const unitIndex = doc.units.findIndex(unit => unit.id === session.unitId);
   return readableLocation(doc, unitIndex, session.passageIndex - 1, -1);
 }
+export function readingLocation(doc: StudyDocument, session: StudyLocation, direction: 'next' | 'previous', fragment = false) {
+  const groups = readingConcepts(doc);
+  if (!groups.length || fragment) return direction === 'next' ? nextStudyLocation(doc, session) : previousStudyLocation(doc, session);
+  const index = conceptIndex(groups, session.unitId);
+  const delta = direction === 'next' ? 1 : -1;
+  let target = index + delta;
+  if (!groups[index]?.reference) while (groups[target]?.reference) target += delta;
+  const unit = groups[target]?.units[0];
+  return unit ? { unitId: unit.id, passageIndex: 0 } : undefined;
+}
 type StudyLocation = Pick<StudySession, 'unitId' | 'passageIndex'>;
 const sameLocation = (a: StudyLocation, b: StudyLocation) => a.unitId === b.unitId && a.passageIndex === b.passageIndex;
 const unfinishedStep = (value: unknown): value is UnfinishedStep => value === 'check' || value === 'note';
@@ -122,7 +134,7 @@ function parkStudy(session: StudySession, draft: string | undefined, now: string
 export function unfinishedStudies(doc: StudyDocument, { session, notes }: StudyWorkspace): UnfinishedStudy[] {
   const position = new Map(doc.units.map((unit, index) => [unit.id, index]));
   return (session?.parked ?? []).filter(item => !notes.some(note =>
-    sameLocation({ unitId: note.source.unitId, passageIndex: note.passageIndex }, item)
+    !note.selection && sameLocation({ unitId: note.source.unitId, passageIndex: note.passageIndex }, item)
     && note.userAnswer === item.answer && note.unknown === item.unknown
     && (!item.answerFeedback || JSON.stringify(note.answerFeedback) === JSON.stringify(item.answerFeedback))))
     .sort((a, b) => position.get(a.unitId)! - position.get(b.unitId)! || a.passageIndex - b.passageIndex);
@@ -231,7 +243,7 @@ export function applySessionAction(doc: StudyDocument, session: StudySession, ac
       if (action.type === 'pdf-section' && !doc.pdf?.pages.some(page => page.segments)) throw new Error('PDF 페이지를 찾을 수 없습니다.');
       const location = action.type === 'pdf-section'
         ? { unitId: getUnit(doc, action.unitId).id, passageIndex: 0 }
-        : action.type === 'previous' ? previousStudyLocation(doc, next) : nextStudyLocation(doc, next);
+        : readingLocation(doc, next, action.type, action.fragment);
       if (!location) return next;
       const parked = parkStudy(next, draft, now);
       const saved = parked.find(item => sameLocation(item, location));
@@ -290,21 +302,24 @@ export function withReviewQuestion(note: StudyNote, value: string | null): Study
 export function validateStudyNote(value: unknown, doc?: StudyDocument, expectedSourceHash?: string): StudyNote {
   const raw = object(value), source = reference(raw.source);
   if (expectedSourceHash !== undefined && source.sourceHash !== expectedSourceHash) throw new Error('노트의 원문 버전이 변경되었습니다.');
-  if (!Number.isInteger(raw.passageIndex) || Number(raw.passageIndex) < 0 || Number(raw.passageIndex) > 1_000_000 || raw.id !== `${source.documentId}:${source.unitId}:${raw.passageIndex}`) throw new Error('노트 구간과 ID가 잘못되었습니다.');
+  const prefix = [source.documentId, source.unitId, raw.passageIndex].join(':');
+  const card = raw.selection !== undefined;
+  if (!Number.isInteger(raw.passageIndex) || Number(raw.passageIndex) < 0 || Number(raw.passageIndex) > 1_000_000 ||
+    (card ? typeof raw.id !== 'string' || !raw.id.startsWith(prefix + ':card:') || !/^[a-f0-9-]{36}$/.test(raw.id.slice(prefix.length + 6)) : raw.id !== prefix)) throw new Error('노트 구간과 ID가 잘못되었습니다.');
   if (!['ai', 'source'].includes(String(raw.summaryOrigin)) || typeof raw.unknown !== 'boolean' || !Array.isArray(raw.unresolved) || raw.unresolved.length > 20) throw new Error('노트 요약과 확인 상태가 잘못되었습니다.');
   const note: StudyNote = {
     ...(raw.responseLanguage === undefined ? {} : { responseLanguage: validateResponseLanguage(raw.responseLanguage) }),
     ...(raw.guideIdentity === undefined ? {} : { guideIdentity: validateAIResultIdentity(raw.guideIdentity) }),
     id: raw.id as string, source, passageIndex: raw.passageIndex as number,
     title: requireText(raw.title, '노트 제목', 160), summary: requireText(raw.summary, '요약', 20_000), summaryOrigin: raw.summaryOrigin as StudyNote['summaryOrigin'],
-    sourceExcerpt: text(raw.sourceExcerpt, '원문 발췌', 420), question: requireText(raw.question, '회상 질문', 1500),
+    sourceExcerpt: text(raw.sourceExcerpt, '원문 발췌', card ? MAX_SOURCE_SELECTION : 420), question: requireText(raw.question, '회상 질문', 1500),
     userAnswer: text(raw.userAnswer, '회상 답변', 10_000), unknown: raw.unknown,
     unresolved: raw.unresolved.map(item => requireText(item, '미해결 내용', 6000)), terms: terms(raw.terms), createdAt: date(raw.createdAt), updatedAt: date(raw.updatedAt),
   };
   if (raw.reviewQuestion !== undefined) note.reviewQuestion = requireText(raw.reviewQuestion, '복습 질문', 1500);
   if (raw.relearning !== undefined) note.relearning = learningAttempts(raw.relearning);
   if (raw.page !== undefined) {
-    if (!Number.isInteger(raw.page) || Number(raw.page) < 1 || Number(raw.page) > 300) throw new Error('노트의 PDF 페이지가 잘못되었습니다.');
+    if (!Number.isInteger(raw.page) || Number(raw.page) < 1 || Number(raw.page) > MAX_PDF_PAGES) throw new Error('노트의 PDF 페이지가 잘못되었습니다.');
     note.page = Number(raw.page);
   }
   if (raw.answerFeedback !== undefined) note.answerFeedback = answerFeedback(raw.answerFeedback, note.question, note.userAnswer, note.unknown, note.page);
@@ -329,8 +344,21 @@ export function validateStudyNote(value: unknown, doc?: StudyDocument, expectedS
   requireAnswer({ answer: note.userAnswer, unknown: note.unknown });
   if (note.unknown && !note.unresolved.length) throw new Error('모름으로 저장한 노트에는 미해결 내용이 필요합니다.');
   if (note.summaryOrigin === 'source' && note.summary !== `원문 발췌\n${note.sourceExcerpt}`) throw new Error('노트의 원문 요약이 발췌와 다릅니다.');
+  if (card) {
+    const { start, end, figureOffset } = object(raw.selection);
+    if (!note.page || note.passageIndex !== 0 || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        Number(start) < 0 || Number(end) - Number(start) !== note.sourceExcerpt.length ||
+        (figureOffset !== undefined && (!Number.isSafeInteger(figureOffset) || Number(figureOffset) < Number(start) || Number(figureOffset) >= Number(end)))) {
+      throw new Error('노트의 원문 구간이나 페이지가 다릅니다.');
+    }
+    const context = object(raw.selection).context;
+    note.selection = { ...(context === undefined ? {} : { context: requireText(context, '근거', 2000) }), start: Number(start), end: Number(end), ...(figureOffset === undefined ? {} : { figureOffset: Number(figureOffset) }) };
+  }
   if (doc) {
-    if (studyPassage(doc, { ...source, passageIndex: note.passageIndex }) !== note.sourceExcerpt || unitPage(doc, getUnit(doc, source.unitId))?.page !== note.page) throw new Error('노트의 원문 구간이나 페이지가 다릅니다.');
+    if (note.selection) validateSourceSelection({ ...source, ...note.selection, quote: note.sourceExcerpt }, doc);
+    const page = unitPage(doc, getUnit(doc, source.unitId));
+    if ((!note.selection && studyPassage(doc, { ...source, passageIndex: note.passageIndex }) !== note.sourceExcerpt) ||
+        page?.page !== note.page || (note.selection?.figureOffset !== undefined && note.selection.figureOffset >= page!.end)) throw new Error('노트의 원문 구간이나 페이지가 다릅니다.');
     for (const item of note.terms) if (item.reference && item.reference.documentId === doc.id && (item.reference.sourceHash !== source.sourceHash || !doc.units.some(unit => unit.id === item.reference!.unitId))) throw new Error('노트 용어의 원문 근거가 다릅니다.');
   }
   return structuredClone(note);

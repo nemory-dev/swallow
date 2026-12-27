@@ -1,3 +1,6 @@
+import { readingConcepts, conceptIndex } from '../learning/pdf-concepts.js';
+import { PdfConceptReader } from './PdfConceptReader.js';
+import { CardFigure } from './PdfFigure.js';
 import { NoteExcerpt, PdfContents } from './PdfStudyText.js';
 import { NoteSchedule, PracticeButton, ReviewQuestionEditor, ReviewSummary } from './StudyReview.js';
 import { reviewLocator } from '../learning/review.js';
@@ -7,7 +10,7 @@ import { useLanguage } from './LanguageContext.js';
 import type { LibraryScope } from '../shared/types.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, EvidenceReference, ExplanationStyle, SpeechState, SpeechVoice, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyWorkspace, SwallowBridge, TermNote, UnfinishedStudy } from '../shared/types.js';
-import { nextStudyLocation, previousStudyLocation, studyPassage, studyQuestion, unfinishedStudies } from '../learning/session.js';
+import { readingLocation, studyPassage, studyQuestion, unfinishedStudies } from '../learning/session.js';
 import { readingPassages } from '../learning/reading.js';
 import { explanationProvider, pdfAIBlocked } from '../shared/ai.js';
 import { preferredVoice } from '../learning/speech.js';
@@ -67,7 +70,7 @@ function NoteContents({ note, open, disabled, doc, bridge }: { note: StudyNote; 
   const { t } = useLanguage();
   const [requestedPage, setRequestedPage] = useState<{ page: number } | null>(null);
   const sourceUnit = doc.units.find(unit => unit.id === note.source.unitId);
-  return <div className="note-contents"><p className="study-origin">{note.summaryOrigin === 'ai' ? t('study.aiNote') : t('study.sourceNote')}</p>{note.summaryOrigin === 'source' ? <><h4>{t('study.sourceExcerpt')}</h4><NoteExcerpt text={note.sourceExcerpt} page={note.page} /></> : <p className="preserve-text" lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{note.summary}</p>}{note.guideModel && <p className="small-copy">{t('study.generatedModel')} · {note.guideModel}</p>}{!!note.evidenceQuotes?.length && <details><summary>{t('study.aiEvidence')}</summary>{note.evidenceQuotes.map((quote, index) => <blockquote lang="" key={index}>{quote}</blockquote>)}</details>}{!!note.visualEvidence?.length && <details><summary>{t('study.visualEvidence')}</summary><p className="small-copy">{t('study.visualEvidenceHelp')}</p>{note.visualEvidence.map((evidence, index) => <div className="visual-evidence" key={index}><strong>{t('pdf.page', { page: evidence.page })}</strong><p lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{evidence.description}</p><p className="small-copy">{t('pdf.uncertaintyLabel')} {evidence.uncertainty}</p>{doc.pdf && sourceUnit && <button className="text-button" disabled={disabled} onClick={() => setRequestedPage({ page: evidence.page })}>{t('pdf.openEvidence', { page: evidence.page })}</button>}</div>)}{requestedPage && doc.pdf && sourceUnit && <><PdfReader bridge={bridge} doc={doc} unit={sourceUnit} requestedPage={requestedPage} pending={disabled} /><button className="text-button" onClick={() => setRequestedPage(null)}>{t('pdf.closeEvidence')}</button></>}</details>}<h4>{t('study.question')}</h4><p lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{note.question}</p><h4>{t('study.answer')}</h4>{note.unknown && <p>{t('study.unknown')}</p>}{note.userAnswer && <p className="preserve-text" lang="">{note.userAnswer}</p>}{note.answerFeedback && <AnswerFeedbackContents value={note.answerFeedback} />}{note.unresolved.length > 0 && <><h4>{t('study.unresolved')}</h4><ul>{note.unresolved.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+  return <div className="note-contents"><CardFigure bridge={bridge} note={note} />{note.selection?.context && <p className="preserve-text">{note.selection.context}</p>}<p className="study-origin">{note.summaryOrigin === 'ai' ? t('study.aiNote') : t('study.sourceNote')}</p>{note.summaryOrigin === 'source' ? <><h4>{t('study.sourceExcerpt')}</h4><NoteExcerpt text={note.sourceExcerpt} page={note.page} /></> : <p className="preserve-text" lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{note.summary}</p>}{note.guideModel && <p className="small-copy">{t('study.generatedModel')} · {note.guideModel}</p>}{!!note.evidenceQuotes?.length && <details><summary>{t('study.aiEvidence')}</summary>{note.evidenceQuotes.map((quote, index) => <blockquote lang="" key={index}>{quote}</blockquote>)}</details>}{!!note.visualEvidence?.length && <details><summary>{t('study.visualEvidence')}</summary><p className="small-copy">{t('study.visualEvidenceHelp')}</p>{note.visualEvidence.map((evidence, index) => <div className="visual-evidence" key={index}><strong>{t('pdf.page', { page: evidence.page })}</strong><p lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{evidence.description}</p><p className="small-copy">{t('pdf.uncertaintyLabel')} {evidence.uncertainty}</p>{doc.pdf && sourceUnit && <button className="text-button" disabled={disabled} onClick={() => setRequestedPage({ page: evidence.page })}>{t('pdf.openEvidence', { page: evidence.page })}</button>}</div>)}{requestedPage && doc.pdf && sourceUnit && <><PdfReader bridge={bridge} doc={doc} unit={sourceUnit} requestedPage={requestedPage} pending={disabled} /><button className="text-button" onClick={() => setRequestedPage(null)}>{t('pdf.closeEvidence')}</button></>}</details>}<h4>{t('study.question')}</h4><p lang={note.responseLanguage ?? note.guideIdentity?.responseLanguage ?? 'ko'}>{note.question}</p><h4>{t('study.answer')}</h4>{note.unknown && <p>{t('study.unknown')}</p>}{note.userAnswer && <p className="preserve-text" lang="">{note.userAnswer}</p>}{note.answerFeedback && <AnswerFeedbackContents value={note.answerFeedback} />}{note.unresolved.length > 0 && <><h4>{t('study.unresolved')}</h4><ul>{note.unresolved.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
     {!!note.relearning?.length && <details><summary>{t('study.relearningCount', { count: note.relearning.length })}</summary>{note.relearning.map((attempt, index) => <div key={index}><h4>{attempt.question}</h4><p className="preserve-text" lang="">{attempt.answer || t('study.noAnswerUnknown')}</p></div>)}<p className="small-copy">{t('study.relearningLimit')}</p></details>}
     {note.terms.length > 0 && <><h4>{t('study.lookedUpTerms')}</h4><ul className="saved-terms">{note.terms.map((term, index) => <li key={index}><strong>{term.term}</strong> · {term.kind === 'ai' ? t('study.aiExplanation') : term.kind === 'web' ? t('term.webOrigin') : term.kind === 'note' ? t('term.savedOrigin') : t('term.sourceOrigin')}<p className="preserve-text" lang={term.kind === 'ai' || term.kind === 'web' ? term.responseLanguage ?? term.identity?.responseLanguage ?? 'ko' : ''}>{term.explanation}</p>{term.sourceTitle && <p className="small-copy">{t('common.sourceLabel', { name: term.sourceTitle })}</p>}{term.sourceUrl && <p className="source-url">{term.sourceUrl}</p>}{term.quote && <blockquote lang="">{term.quote}</blockquote>}</li>)}</ul></>}
     <details><summary>{t('study.sourceExcerpt')}</summary><NoteExcerpt text={note.sourceExcerpt} page={note.page} /></details><p className="small-copy">{note.title} · {note.page ? `${t('pdf.page', { page: note.page })} · ` : ''}{t('study.noteSource', { index: note.passageIndex + 1, reference: note.source.unitId })}</p><button className="text-button" disabled={disabled} onClick={() => open(note.source)}>{t('library.openEvidence')}</button>
@@ -190,9 +193,13 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   const pageInfo = unit ? unitPage(doc, unit) : undefined;
   const page = pageInfo?.page;
   const section = unit?.section === '본문' || (page && unit?.section === `PDF ${page}쪽`) ? '' : unit?.section;
-  const hasNextPassage = !!session && !!nextStudyLocation(doc, session);
-  const hasPreviousPassage = !!session && !!previousStudyLocation(doc, session);
   const { mode } = useWorkspace();
+  const concepts = readingConcepts(doc);
+  const currentIndex = unit ? conceptIndex(concepts, unit.id) : -1;
+  const concept = concepts[currentIndex];
+  const conceptPosition = concept && (concept.reference ? t('concept.reference') : t('concept.position', { index: concept.number!, total: concepts.filter(g => !g.reference).length }));
+  const hasNextPassage = !!session && !!readingLocation(doc, session, 'next', mode === 'translate');
+  const hasPreviousPassage = !!session && !!readingLocation(doc, session, 'previous', mode === 'translate');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const showEnd = !started && !hasNextPassage && (finished || session?.step === 'done');
   useEffect(() => {
@@ -227,7 +234,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
       if (!value.session) {
         value = await bridge.studySession({ type: 'start', documentId: doc.id });
         if (current) setStarted(true);
-      } else if (value.session.step === 'explain' && !nextStudyLocation(doc, value.session)) {
+      } else if (value.session.step === 'explain' && !readingLocation(doc, value.session, 'next')) {
         try {
           if (current && localStorage.getItem(endKey) === locationKey(value.session)) setFinished(true);
         } catch { /* An unavailable optional marker must not prevent reading. */ }
@@ -306,7 +313,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   const explain = (style: ExplanationStyle) => run(async () => { const value = await bridge.explainStudy(doc.id, style); if (live.current) setWorkspace(value); });
   const movePassage = (type: 'next' | 'previous') => {
     void request(async () => {
-      const value = await bridge.studySession({ type, documentId: doc.id, answer });
+      const value = await bridge.studySession({ type, documentId: doc.id, answer, ...(concept && mode === 'translate' ? { fragment: true } : {}) });
       if (live.current) { setSaved(null); setWorkspace(value); setStarted(true); setFinished(false); }
     }, navigatingDuringTranslation).catch(() => undefined);
   };
@@ -318,7 +325,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   };
   function showSaved(value: StudyWorkspace) {
     if (!live.current || !session) return;
-    const matches = (note: StudyNote) => note.source.unitId === session.unitId && note.passageIndex === session.passageIndex;
+    const matches = (note: StudyNote) => !note.selection && note.source.unitId === session.unitId && note.passageIndex === session.passageIndex;
     const note = value.notes.find(matches);
     if (note) setSaved({ note, updated: note.createdAt !== note.updatedAt || !!workspace?.notes.some(matches) });
     setWorkspace(value);
@@ -330,10 +337,10 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
     }, navigatingDuringTranslation).catch(() => undefined);
   };
   const nextPassageButton = hasNextPassage ? (
-    <button className={mode === 'study' ? 'primary-button' : 'secondary-button'} disabled={navigationDisabled} onClick={() => movePassage('next')}>{t(mode === 'study' ? 'read.next' : 'reading.next')}</button>
+    <button className={mode === 'study' ? 'primary-button' : 'secondary-button'} disabled={navigationDisabled} onClick={() => movePassage('next')}>{t(mode === 'study' ? concept ? 'concept.next' : 'read.next' : 'reading.next')}</button>
   ) : null;
   const previousPassageButton = hasPreviousPassage ? (
-    <button className="secondary-button" disabled={navigationDisabled} onClick={() => movePassage('previous')}>{t('study.previousPassage')}</button>
+    <button className="secondary-button" disabled={navigationDisabled} onClick={() => movePassage('previous')}>{t(concept && mode === 'study' ? 'concept.previous' : 'study.previousPassage')}</button>
   ) : null;
   // A draft that could not be kept on this device must be saved before leaving it.
   const leaveDisabled = navigationDisabled || !!drafts.error;
@@ -363,21 +370,28 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   );
   const latest = workspace?.notes[0];
   const completedNote = session?.step === 'done' && workspace?.notes.find(note =>
-    note.source.unitId === session.unitId && note.passageIndex === session.passageIndex);
+    !note.selection && note.source.unitId === session.unitId && note.passageIndex === session.passageIndex);
   const noteButton = (note: StudyNote, recent = false) => (
     <button className="text-button" type="button" onClick={() => setOpenedNote(note)}>
       {t(recent ? 'ux.recent' : 'ux.openNote')}
     </button>
   );
-  const excerpt = <SourceExcerpt doc={doc} start={passageStart} text={passage} className="study-source" />;
-  const studySource = doc.pdf && unit
+  const excerpt = <SourceExcerpt bridge={bridge} doc={doc} start={passageStart} text={passage} className="study-source" />;
+  const studySource = concept && mode === 'study' && session?.step === 'explain'
+    ? <PdfConceptReader key={concept.units[0]!.id} group={concept} bridge={bridge} doc={doc} disabled={disabled}
+        onSaved={note => {
+          setWorkspace(prev => prev && { ...prev, notes: [note, ...prev.notes].slice(0, 100) });
+          setSaved({ note, updated: false });
+          pane.current?.scrollTo({ top: 0 });
+        }} />
+    : doc.pdf && unit
     ? mode === 'study' && <PdfPassageSource key={key} bridge={bridge} doc={doc} unit={unit} pending={disabled} count={passage.length}>
         {excerpt}
       </PdfPassageSource>
     : session?.step === 'explain'
       ? <details className="study-original" open><summary>{t('study.sourceCharacters', { count: passage.length })}</summary>{excerpt}</details>
       : excerpt;
-  const translationSource = <SourceExcerpt doc={doc} start={translationStart} text={translationText} className="source-text" />;
+  const translationSource = <SourceExcerpt bridge={bridge} doc={doc} start={translationStart} text={translationText} className="source-text" />;
   const supportsAI = !doc.pdf || !pdfAIBlocked(state);
   const connectionHelp = supportsAI && showExplanation && (!session?.guide || session.step === 'check') && !aiAvailable && (
     <div className="study-connection">
@@ -426,7 +440,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
       {paused && <p role="status">{t('ux.paused')}</p>}
       <h3>{t(showEnd ? (session?.step === 'done' ? 'read.savedEnd' : 'read.end') :
         session?.step === 'done' ? 'read.recorded' : 'read.here')}</h3>
-      {session && <p className="small-copy">{t('read.at', { index: doc.units.findIndex(item => item.id === session.unitId) + 1, total: doc.units.length })}
+      {concept && session?.step === 'explain' ? <p className="small-copy">{conceptPosition} · {concept.title} · {t('pdf.page', { page: concept.firstPage })}</p> : session && <p className="small-copy">{t('read.at', { index: doc.units.findIndex(item => item.id === session.unitId) + 1, total: doc.units.length })}
         {' · '}{t('study.partPosition', { index: session.passageIndex + 1, total: passages.length })}</p>}
       <div className="study-actions">
         {showEnd && <button className="primary-button" disabled={disabled} onClick={onImport}>{t(doc.sample ? 'ux.import' : 'read.other')}</button>}
@@ -449,15 +463,15 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
       </details>}
     </section> : session && unit ? <>
       {saved && session.step === 'explain' && <div className="study-receipt">
-        <span role="status">{t(saved.updated ? 'ux.updated' : 'ux.saved')}</span>
+        <span role="status">{t(saved.note.selection ? 'concept.saved' : saved.updated ? 'ux.updated' : 'ux.saved')}</span>
         {noteButton(saved.note)}
         {schedule(saved.note)}
       </div>}
       {session.step !== 'explain' && <ol className="study-steps" aria-label={t('study.steps')}>{(['explain', 'check', 'done'] as const).map((step, index) => <li key={step} aria-current={(session.step === 'note' ? 'check' : session.step) === step ? 'step' : undefined}><span>{index + 1}</span>{t(stepKeys[step])}</li>)}</ol>}
-      {session.step === 'explain' && doc.pdf?.pages.some(p => p.segments) ?
+      {session.step === 'explain' && concept ?
         <div className="pdf-position">
-          <span>{t('read.at', { index: doc.units.indexOf(unit) + 1, total: doc.units.length })}</span>
-          <PdfContents doc={doc} selected={unit.id} disabled={disabled} jump={unitId => run(async () => {
+          <span>{conceptPosition}</span>
+          <PdfContents groups={concepts} selected={concept} disabled={disabled} jump={unitId => run(async () => {
             const value = await bridge.studySession({ type: 'pdf-section', documentId: doc.id, unitId, answer });
             if (live.current) { setSaved(null); setWorkspace(value); }
           })} />
@@ -473,6 +487,18 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
           <div className="pdf-copy"><button className="secondary-button" disabled={disabled} onClick={() => run(() => bridge.studyPdfCopy!(doc.id))}>
             {t('pdf.copy')}</button><span className="small-copy">{t('pdf.copyHelp')}</span></div>}
         {studySource}
+        {concept && concept.units.length > 1 && <details className="concept-focus">
+          <summary>{t('concept.focus')}</summary>
+          <select aria-label={t('concept.focus')} value={unit.id} disabled={disabled} onChange={e => {
+            const unitId = e.target.value;
+            run(async () => {
+              const value = await bridge.studySession({ type: 'pdf-section', documentId: doc.id, unitId, answer });
+              if (live.current) { setSaved(null); setWorkspace(value); }
+            });
+          }}>
+            {concept.units.map((item, i) => <option key={item.id} value={item.id}>{i + 1} · {item.text.replace(/\s+/g,' ').slice(0,60)}</option>)}
+          </select>
+        </details>}
         <div className="study-actions reading-actions">
           {previousPassageButton}
           {nextPassageButton ?? <button className="primary-button" disabled={disabled} onClick={() => finishReading(true)}>{t('read.stop')}</button>}

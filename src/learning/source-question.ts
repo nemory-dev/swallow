@@ -20,12 +20,17 @@ export function validateSourceSelection(value: unknown, doc: StudyDocument): Sou
     || Number(raw.start) < unit.start || Number(raw.start) >= unit.end || Number(raw.end) <= Number(raw.start) || Number(raw.end) > doc.source.length
     || typeof raw.quote !== 'string' || !raw.quote.trim() || raw.quote.length > MAX_SOURCE_SELECTION
     || doc.source.slice(Number(raw.start), Number(raw.end)) !== raw.quote) throw new PublicError('public.sourceSelectionInvalid');
-  return { documentId: doc.id, unitId: unit.id, start: Number(raw.start), end: Number(raw.end), quote: raw.quote };
+  return { documentId: doc.id, unitId: unit.id, start: Number(raw.start), end: Number(raw.end), quote: raw.quote,
+    ...(raw.context !== undefined && doc.pdf ? { context: text(raw.context, 2000) } : {}) };
 }
 export function validateSourceQuestionInput(value: unknown, doc: StudyDocument): SourceQuestionInput {
   const raw = object(value);
   if (raw.webSearch !== undefined && typeof raw.webSearch !== 'boolean') throw new PublicError('public.sourceQuestionInvalid');
-  return { ...validateSourceSelection(raw, doc), question: text(raw.question, MAX_SOURCE_QUESTION), ...(raw.webSearch === undefined ? {} : { webSearch: raw.webSearch as boolean }) };
+  const selection = validateSourceSelection(raw, doc);
+  const offset = raw.imageOffset;
+  if (offset !== undefined && (!doc.pdf || raw.webSearch || !Number.isSafeInteger(offset) ||
+      Number(offset) < selection.start || Number(offset) >= selection.end)) throw new PublicError('public.sourceQuestionInvalid');
+  return { ...selection, ...(offset !== undefined ? { imageOffset: Number(offset) } : {}), question: text(raw.question, MAX_SOURCE_QUESTION), ...(raw.webSearch === undefined ? {} : { webSearch: raw.webSearch as boolean }) };
 }
 export function questionSourceUrl(value: unknown): string {
   const raw = text(value, 4096);

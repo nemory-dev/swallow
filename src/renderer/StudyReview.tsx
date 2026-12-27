@@ -1,3 +1,4 @@
+import { CardFigure } from './PdfFigure.js';
 import { NoteExcerpt } from './PdfStudyText.js';
 import { reviewDisplay, reviewPrompt } from '../learning/review.js';
 import { useWorkspace } from './WorkspaceLayout.js';
@@ -247,6 +248,7 @@ function ReviewCard({ item, bridge, actions }: {
       {note.unknown && <p>{t('ux.revisit')}</p>}
       <p className="preserve-text" lang="">{note.userAnswer || t('study.noAnswerUnknown')}</p>
       <h4>{t('study.sourceExcerpt')}</h4>
+      <CardFigure bridge={bridge} note={note} />{note.selection?.context && <p className="preserve-text">{note.selection.context}</p>}
       <NoteExcerpt text={note.sourceExcerpt} page={note.page} />
       {note.page && <ReviewFigure bridge={bridge} note={note} />}
       {actions && <NoteSchedule bridge={bridge} noteId={note.id} reviewAt={actions.reviewAt}

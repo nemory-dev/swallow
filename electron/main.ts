@@ -1,6 +1,6 @@
 import type { LibraryScope } from '../src/shared/types.js';
 import { validateFolderId } from '../src/learning/folders.js';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, net, protocol, shell, safeStorage } from 'electron';
+import { nativeImage, app, autoUpdater, BrowserWindow, dialog, ipcMain, net, protocol, shell, safeStorage } from 'electron';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, basename, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -178,7 +178,16 @@ else {
     registerHandler('study-review', (id, rating) => service.scheduleNoteReview(id as string, rating as import('../src/shared/types.js').Rating | null));
     registerHandler('study-save-note', id => { speech.control('stop'); return service.saveStudyNote(id as string); });
     registerHandler('study-complete', (id, answer) => { speech.control('stop'); return service.completeStudy(id as string, answer as string); });
-    registerHandler('study-source-question', input => service.askSourceQuestion(input as import('../src/shared/types.js').SourceQuestionInput));
+    registerHandler('study-source-question', input => service.askSourceQuestion(input as import('../src/shared/types.js').SourceQuestionInput, async (doc, offset, signal) => {
+      const figure = (await pdfStore.figures(doc)).find(f => f.offset === offset);
+      if (!figure || !doc.pdf) throw new PublicError('public.sourceSelectionInvalid');
+      const image = nativeImage.createFromDataURL(await pdfStore.render(doc.pdf.assetId, figure.page, signal));
+      const { width, height } = image.getSize();
+      const [x,y,w,h] = figure.box;
+      const region = image.crop({ x: Math.round(x*width), y: Math.round(y*height), width: Math.round(w*width), height: Math.round(h*height) });
+      if (region.isEmpty()) throw new PublicError('public.sourceSelectionInvalid');
+      return 'data:image/jpeg;base64,' + region.toJPEG(91).toString('base64');
+    }));
     registerHandler('study-search-notes', (query, scope) => service.searchStudyNotes(query as string, scope as LibraryScope | undefined));
     registerHandler('study-term', (id, term, url) => service.explainTerm(id as string, term as string, url as string | undefined));
     registerHandler('study-web-search', term => shell.openExternal(termSearchUrl(term)));
@@ -214,6 +223,9 @@ else {
       } finally { fetchingDocument = false; documentFetchController = null; }
     });
     registerHandler('cancel-import', () => { if (!importCommitStarted) importing?.abort(); documentFetchController?.abort(); });
+    registerHandler('save-pdf-card', input => service.savePdfCard(input as import('../src/shared/types.js').PdfCardInput));
+    registerHandler('pdf-resources', id => pdfStore.resources(getDocument(service.getState().library, id as string)));
+    registerHandler('pdf-figures', id => pdfStore.figures(getDocument(service.getState().library, id as string)));
     registerHandler('render-pdf-page', (documentId, page) => {
       const doc = getDocument(service.getState().library, documentId as string);
       if (!doc.pdf?.pages.some(value => value.page === page)) throw new Error('PDF 페이지를 찾을 수 없습니다.');
@@ -268,8 +280,10 @@ else {
         const extension = extname(path).toLowerCase();
         const title = basename(path, extname(path)).slice(0, 160);
         if (extension === '.pdf') {
-          window?.webContents.send('swallow:import-state', { status: 'importing', message: 'PDF 텍스트와 스캔 OCR을 추출하는 중… 최대 120초' });
-          const imported = await pdfStore.import(path, title, controller.signal);
+          window?.webContents.send('swallow:import-state', { status: 'importing', message: 'PDF 본문과 스캔 영역을 분석하는 중…' });
+          const imported = await pdfStore.import(path, title, controller.signal, progress => {
+            window?.webContents.send('swallow:import-state', { status: 'importing', message: 'PDF 본문과 스캔 영역을 분석하는 중…', ...progress });
+          });
           try {
             controller.signal.throwIfAborted();
             importCommitStarted = true;

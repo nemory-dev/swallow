@@ -8,6 +8,8 @@ import { promisify } from 'node:util';
 import type { DocumentSummary, DueReview, EvidenceReference, LibraryState, MigrationReport, Rating, RecallRecord, SearchHit, SourceEvidence, StorageInfo, StudyDocument, StudySession, StudyNote, StudyWorkspace, UnfinishedStudy } from '../src/shared/types.js';
 import { emptyLibrary, nextReviewAt, validateLibrary } from '../src/learning/document.js';
 import { reviewPrompt, reviewSections } from '../src/learning/review.js';
+import type { PdfCardInput } from '../src/shared/types.js';
+import { validateSourceSelection } from '../src/learning/source-question.js';
 import { unitPage } from '../src/learning/pdf.js';
 import { validatePdf } from '../src/learning/pdf.js';
 import { createStudyNote, prepareStudyCompletion, withReviewQuestion, validateStudyNote, validateStudySession } from '../src/learning/session.js';
@@ -524,6 +526,25 @@ export class LibraryStore {
         throw new Error('학습 세션을 저장하지 못했습니다. 저장 권한과 디스크 여유 공간을 확인하세요. 이전 기록은 유지했습니다.');
       }
     });
+  }
+  savePdfCard(input: PdfCardInput): Promise<StudyNote> {
+    return this.enqueue(() => this.transaction(() => {
+      const doc = this.readDocument(input.documentId);
+      const { start, end, quote, unitId, context } = validateSourceSelection(input, doc);
+      const source = this.sourceReference(doc.id, unitId);
+      const page = unitPage(doc, doc.units.find(unit => unit.id === unitId)!);
+      if (!page || !doc.pdf?.pages.some(p => p.segments) || !input.answer?.trim() || !input.question?.trim() ||
+          this.database().prepare('SELECT archived_at FROM documents WHERE id=?').get(doc.id)!.archived_at !== null) throw new PublicError('public.sourceQuestionInvalid');
+      const now = new Date().toISOString();
+      const note = validateStudyNote({
+        id: [doc.id, unitId, 0, 'card', randomUUID()].join(':'), source, page: page.page, passageIndex: 0,
+        selection: { start, end, context, figureOffset: input.figureOffset }, title: doc.title, sourceExcerpt: quote,
+        summary: '원문 발췌\n' + quote, summaryOrigin: 'source', question: input.question.trim(), userAnswer: input.answer.trim(),
+        unknown: false, terms: [], unresolved: [], createdAt: now, updatedAt: now,
+      }, doc, source.sourceHash);
+      this.writeStudyNote(doc, note);
+      return note;
+    }));
   }
   saveStudyNote(documentId: string): Promise<StudyNote> {
     return this.enqueue(() => {

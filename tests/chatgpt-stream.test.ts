@@ -46,6 +46,19 @@ describe('ChatGPT 스트림 오류 경계와 복구', () => {
     await fixture.provider.refresh(); expect(fixture.provider.state.diagnostic).toBeUndefined();
     await expect(fixture.provider.streamResponse(request)).resolves.toEqual({ text: '정상 합성 결과' });
   });
+  it('사용자 메시지의 JPEG 한 장만 공식 이미지 입력으로 보내고 외부 주소·다른 형식은 거절한다', async () => {
+    const fixture = await chatgptStreamFixture(); cleanups.push(() => fixture.close()); await fixture.ready();
+    fixture.setResponse((_body, signal) => good(signal));
+    const model = fixture.provider.state.models[0]!.slug;
+    const ask = (image_url: string, role: 'user' | 'developer' = 'user') => fixture.provider.streamResponse({ model, input: [{ role, content: [{ type: 'input_text', text: '그림 질문' }, { type: 'input_image', image_url, detail: 'high' }] }] as never });
+    const jpeg = 'data:image/jpeg;base64,' + '/9j/'.repeat(40_000);
+    await expect(ask(jpeg)).resolves.toEqual({ text: '정상 합성 결과' });
+    expect(fixture.requests.at(-1)!.input[0].content[1]).toEqual({ type: 'input_image', image_url: jpeg, detail: 'high' });
+    const sent = fixture.requests.length;
+    for (const bad of ['https://example.com/a.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,' + 'A'.repeat(8_000_000)]) await expect(ask(bad)).rejects.toMatchObject({ code: 'public.chatgptResponse' });
+    await expect(ask(jpeg, 'developer')).rejects.toMatchObject({ code: 'public.chatgptResponse' });
+    expect(fixture.requests).toHaveLength(sent);
+  });
   it('출력 30000 UTF-16 code units의 정상 경계를 허용한다', async () => {
     const fixture = await chatgptStreamFixture(); cleanups.push(() => fixture.close()); await fixture.ready();
     fixture.setResponse((_body, signal) => streamResponse([sseEvent(delta('x'.repeat(30_000))), sseEvent(completed)], signal));

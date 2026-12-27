@@ -184,7 +184,7 @@ A failed Korean character check may trigger one regeneration from the same sourc
 Use an Ollama text model you have already installed. Enter `127.0.0.1` or `::1` and a port (default `11434`) in the local AI panel, connect and select a model. The address/model selection persists, but restarting does not automatically query the server or run inference.
 
 - Contract fixtures cover Ollama **0.12.0 / 0.24.0 / 0.40.4**. Other versions are blocked pending compatibility verification; downgrading is not recommended.
-- The app checks GGUF text-model digest, completion, context and remote metadata before requests. Cloud, remote and unverifiable models, image requests and arbitrary server URLs are rejected.
+- The app checks GGUF text-model digest, completion, context and remote metadata before requests. Cloud, remote and unverifiable models and arbitrary server URLs are rejected. Builds up to 0.1.4 also reject image requests; the current `main` source sends a crop only for PDF figure questions, and only to a vision-capable model.
 - Requests send source/context/questions/answers to the selected local server. Failures, timeouts, invalid results and cancellation preserve existing records. No fallback to another provider or paid API occurs.
 - Localhost and metadata checks do not guarantee offline operation. You manage Ollama’s cloud/proxy settings, logs and model terms. Actual offline behavior, quality, memory use and latency require separate checks.
 

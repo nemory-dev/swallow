@@ -37,5 +37,5 @@ w=PdfWriter();w.append(str(out/'diagram.pdf'));w.encrypt(user_password='',owner_
 w=PdfWriter();page=PdfReader(str(out/'diagram.pdf')).pages[0];page.rotate(90);w.add_page(page);w.write(str(out/'rotated.pdf'))
 w=PdfWriter();w.add_blank_page(width=600,height=800);w.write(str(out/'blank.pdf'))
 c=canvas.Canvas(str(out/'too-many-pages.pdf'),pagesize=(100,100))
-for _ in range(301): c.drawString(5,50,'page');c.showPage()
+for _ in range(601): c.drawString(5,50,'page');c.showPage()
 c.save()

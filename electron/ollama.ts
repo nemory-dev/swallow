@@ -6,6 +6,7 @@ import type { AIModel, CoachProvider, CoachRequest, OllamaEndpoint, OllamaState 
 
 const DEFAULT_ENDPOINT: OllamaEndpoint = { host: '127.0.0.1', port: 11434 };
 import { OLLAMA_PROTOCOL_VERSIONS } from '../src/shared/ai.js';
+import { PublicError } from '../src/shared/public-errors.js';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const failure = (message: string) => new Error(message);
 function object(value: unknown): Record<string, any> {
@@ -128,7 +129,7 @@ export class OllamaProvider implements CoachProvider {
       const slug = `ollama:${hash(`${connectionId}\n${item.name}\n${item.digest}`).slice(0, 40)}`;
       if (models.some(model => model.slug === slug)) throw failure('Ollama 모델 목록이 중복되었습니다.');
       models.push({ slug, displayName: `${item.name} · Ollama`, providerId: 'ollama', connectionId, upstreamModelId: item.name, modelFingerprint: item.digest,
-        capabilities: { text: 'unknown', vision: 'unsupported', structuredOutput: 'unknown', executionLocation: 'unknown' } });
+        capabilities: { text: 'unknown', vision: 'unknown', structuredOutput: 'unknown', executionLocation: 'unknown' } });
     }
     return { models, version };
   }
@@ -151,6 +152,13 @@ export class OllamaProvider implements CoachProvider {
     if (!model || !this.enabled || this.value.status !== 'ready') throw failure('사용 가능한 Ollama 모델을 연결하고 선택하세요.');
     if (!Array.isArray(options.input) || !options.responseSchema) throw failure('로컬 AI에는 구조화된 텍스트 요청이 필요합니다.');
     const messages = options.input.map(message => {
+      if (Array.isArray(message.content) && message.role === 'user' && message.content.length === 2) {
+        const [text, image] = message.content;
+        if (text?.type === 'input_text' && image?.type === 'input_image' && image.image_url.length <= 8_000_000 &&
+            /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image.image_url)) {
+          return { role: 'user', content: text.text, images: [image.image_url.split(',')[1]!] };
+        }
+      }
       if (typeof message.content !== 'string' || !['developer', 'user', 'assistant'].includes(message.role)) throw failure('로컬 PDF 이미지 설명은 아직 지원하지 않습니다. 텍스트 자료를 선택하세요.');
       return { role: message.role === 'developer' ? 'system' : message.role, content: message.content };
     });
@@ -169,7 +177,10 @@ export class OllamaProvider implements CoachProvider {
       if (remote(show) || show.details?.format !== 'gguf' || !Array.isArray(show.capabilities) || !show.capabilities.includes('completion')
         || typeof architecture !== 'string' || !Number.isSafeInteger(show.model_info?.[`${architecture}.context_length`]) || show.model_info[`${architecture}.context_length`] < 4096) throw failure('선택 모델의 로컬 텍스트 실행 정보를 확인할 수 없습니다. cloud·확인 불가 모델은 요청하지 않습니다.');
       const context = Math.min(32768, show.model_info[`${architecture}.context_length`]);
-      if (Buffer.byteLength(JSON.stringify(messages), 'utf8') + 3072 > context) throw failure('선택 로컬 모델의 문맥 한도를 넘습니다. 더 작은 원문으로 요청하세요.');
+      const hasCrop = messages.some(m => m.images);
+      if (hasCrop && !show.capabilities.includes('vision')) throw new PublicError('public.localVision');
+      const textBytes = Buffer.byteLength(JSON.stringify(messages.map(({ role, content }) => ({ role, content }))), 'utf8');
+      if (textBytes + 3072 + (hasCrop ? 2048 : 0) > context) throw failure('선택 로컬 모델의 문맥 한도를 넘습니다. 더 작은 원문으로 요청하세요.');
       const raw = await jsonRequest(this.value.endpoint, '/api/chat', { model: model.upstreamModelId, messages, stream: false, ...(['0.24.0', '0.40.4'].includes(version) ? { truncate: false, shift: false } : {}), format: options.responseSchema, options: { temperature: 0.2, num_ctx: context, num_predict: 2048 } }, controller.signal, this.timeouts.request ?? 180000, this.timeouts.idle ?? 30000);
       if (remote(raw) || raw.model !== model.upstreamModelId || raw.done !== true || raw.done_reason !== 'stop' || raw.message?.role !== 'assistant'
         || typeof raw.message.content !== 'string' || !raw.message.content.trim() || raw.message.content.length > 30000 || raw.message.tool_calls?.length) throw failure('로컬 모델 응답이 완성되지 않았거나 실행 정보를 확인할 수 없습니다.');

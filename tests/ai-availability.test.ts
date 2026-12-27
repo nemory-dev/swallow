@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { AppState } from '../src/shared/types.js';
-import { aiUnavailableReason, pdfAIBlocked } from '../src/shared/ai.js';
+import { aiUnavailableReason, pdfAIBlocked, questionImage } from '../src/shared/ai.js';
 import { emptyLibrary } from '../src/learning/document.js';
 const state: AppState = { library: { ...emptyLibrary(), selectedModel: 'ollama:fixture' }, models: [{ slug: 'ollama:fixture', displayName: 'Fixture', providerId: 'ollama' }],
   ollama: { status: 'ready', endpoint: { host: '127.0.0.1', port: 11434 }, revision: 1, models: [], message: '' }, busy: null, streamText: '', notice: null };
+describe('그림 질문의 이미지 전송', () => {
+  it('Ollama에는 항상, ChatGPT에는 이번 질문에서 승인했을 때만 보낸다', () => {
+    expect(questionImage('ollama:fixture', false, false)).toBe('local');
+    expect(questionImage('chatgpt:fixture', false, false)).toBe('none');
+    expect(questionImage('chatgpt:fixture', true, false)).toBe('approved');
+    expect(questionImage('chatgpt:fixture', true, true)).toBe('none');
+    expect(questionImage(null, true, false)).toBe('none');
+  });
+});
 describe('로컬 모델 가용성', () => {
   it('선택한 로컬 모델만 허용하고 PDF 이미지 추론은 차단한다', () => {
     expect(aiUnavailableReason(state, true)).toBeNull(); expect(pdfAIBlocked(state)).toBe(true);

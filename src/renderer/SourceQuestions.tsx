@@ -1,14 +1,16 @@
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AppState, SourceQuestionNote, SourceSelection, StudyDocument, SwallowBridge } from '../shared/types.js';
-import { explanationProvider } from '../shared/ai.js';
+import type { PdfFigure, AppState, SourceQuestionNote, SourceSelection, StudyDocument, SwallowBridge } from '../shared/types.js';
+import { explanationProvider, questionImage } from '../shared/ai.js';
 import { useLanguage } from './LanguageContext.js';
 import { useWorkspace, PanelDivider } from './WorkspaceLayout.js';
 import { locateSourceSelection } from './source-selection.js';
 import { validateSourceSelection } from '../learning/source-question.js';
+import { InlineFigure } from './PdfFigure.js';
+import { NoteExcerpt } from './PdfStudyText.js';
 import './source-questions.css';
 
 type Capture = (root: HTMLElement, start: number, end: number, open?: boolean) => boolean;
-const Context = createContext<{ capture: Capture; select: () => void; selectRange: ((start: number, end: number) => void) | null; selectingDisabled: boolean; available: boolean; active: boolean; setActive: (value: boolean) => void; panel: ReactNode }>({ capture: () => false, select: () => {}, selectRange: null, selectingDisabled: false, available: false, active: false, setActive: () => {}, panel: null });
+const Context = createContext<{ candidate?: SourceSelection | null; capture: Capture; select: () => void; selectRange: ((start: number, end: number, context?: string, figure?: PdfFigure) => void) | null; selectingDisabled: boolean; available: boolean; active: boolean; setActive: (value: boolean) => void; panel: ReactNode }>({ capture: () => false, select: () => {}, selectRange: null, selectingDisabled: false, available: false, active: false, setActive: () => {}, panel: null });
 export const useSourceQuestions = () => useContext(Context);
 
 export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpenSource, children }: {
@@ -17,6 +19,9 @@ export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpe
   const { t, errorText, formatDate } = useLanguage();
   const { openRight } = useWorkspace();
   const [selection, setSelection] = useState<SourceSelection | null>(null);
+  const [figure, setFigure] = useState<PdfFigure>();
+  const [approved, setApproved] = useState(false);
+  const [textOnly, setTextOnly] = useState(false);
   const [candidate, setCandidate] = useState<SourceSelection | null>(null);
   const [question, setQuestion] = useState('');
   const [active, setActive] = useState(false);
@@ -41,17 +46,18 @@ export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpe
   }, []);
   const saved = !!result && !!doc?.questionNotes?.some(note => note.id === result.id);
   const canSearch = state.models.some(model => model.slug === state.library.selectedModel && model.providerId === 'chatgpt');
-  useEffect(() => { setWebSearch(false); }, [state.library.selectedModel]);
-  const openSelection = (value: SourceSelection) => {
+  useEffect(() => { setWebSearch(false); setApproved(false); }, [state.library.selectedModel]);
+  const openSelection = (value: SourceSelection, visual?: PdfFigure) => {
+    setApproved(false); setTextOnly(false); setFigure(visual);
     setSelection(value); setCandidate(null); setQuestion(''); setResult(null); setError(null); setKeep(false); setWebSearch(false); setActive(true); openRight();
     requestAnimationFrame(() => input.current?.focus());
   };
   const select = () => { if (candidate && !pending && !saving) openSelection(candidate); };
-  const selectRange = (start: number, end: number) => {
+  const selectRange = (start: number, end: number, context?: string, visual?: PdfFigure) => {
     if (!doc || pending || saving) return;
     const unit = doc.units.find(value => value.start <= start && value.end > start);
     try {
-      openSelection(validateSourceSelection({ documentId: doc.id, unitId: unit?.id, start, end, quote: doc.source.slice(start, end) }, doc));
+      openSelection(validateSourceSelection({ documentId: doc.id, unitId: unit?.id, start, end, quote: doc.source.slice(start, end), context }, doc), visual);
     } catch {
       setError(t('ux.selectionMismatch')); setActive(true); openRight();
     }
@@ -92,17 +98,19 @@ export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpe
     catch (cause) { if (alive.current) setError(errorText(cause)); }
     finally { if (alive.current) setSaving(false); }
   }
+  const provider = explanationProvider(state.library.selectedModel);
+  const image = figure ? questionImage(state.library.selectedModel, approved, webSearch) : 'none';
   async function ask() {
     if (!selection || !question.trim() || lock.current || state.busy || !aiAvailable) return;
     lock.current = true; const attempt = ++generation.current;
-    setPending(true); setError(null); setResult(null);
+    setPending(true); setError(null); setResult(null); setTextOnly(false);
     try {
-      const value = await bridge.askSourceQuestion({ ...selection, question: question.trim(), ...(webSearch && canSearch ? { webSearch: true } : {}) });
+      const value = await bridge.askSourceQuestion({ ...selection, ...(figure && image !== 'none' ? { imageOffset: figure.offset } : {}), ...(image === 'approved' ? { imageConsent: true } : {}), question: question.trim(), ...(webSearch && canSearch ? { webSearch: true } : {}) });
       if (!alive.current || attempt !== generation.current) return;
-      setResult(value);
+      setResult(value); setTextOnly(image === 'local' && value.imageOffset === undefined);
       if (keep) await save(value);
     } catch (cause) { if (alive.current && attempt === generation.current) setError(errorText(cause)); }
-    finally { lock.current = false; if (alive.current) { setPending(false); setWebSearch(false); } }
+    finally { lock.current = false; if (alive.current) { setPending(false); setWebSearch(false); setApproved(false); } }
   }
   async function cancel() {
     generation.current++;
@@ -113,9 +121,11 @@ export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpe
   const panel = <section className="source-questions" aria-label={t('ux.questions')}>
     <p className="small-copy">{t('ux.selectionHelp')}</p>
     {selection ? <>
-      <details open className="question-selection"><summary>{t('ux.sendingSelection', { count: selection.quote.length })}</summary><blockquote lang="">{selection.quote}</blockquote></details>
+      <details open className="question-selection"><summary>{t('ux.sendingSelection', { count: selection.quote.length })}</summary><blockquote lang=""><NoteExcerpt pdf={!!doc?.pdf} text={selection.quote} />{selection.context && <p className="preserve-text">{selection.context}</p>}</blockquote>
+        {figure && doc && <InlineFigure bridge={bridge} id={doc.id} figure={figure} /> }</details>
       <label className="field-label">{t('ux.questionInput')}<textarea ref={input} value={question} maxLength={1500} disabled={pending || saving} onChange={event => { setQuestion(event.target.value); setResult(null); setWebSearch(false); }} /></label>
-      <p className="small-copy question-scope">{t('ux.questionPayload', { provider: explanationProvider(state.library.selectedModel) })}</p>
+      {figure && canSearch && <label className="question-keep"><input type="checkbox" checked={approved && !webSearch} disabled={pending || saving || webSearch} onChange={event => setApproved(event.target.checked)} />{t('concept.imageApprove')}</label>}
+      <p className="small-copy question-scope">{t(image === 'none' ? 'ux.questionPayload' : 'concept.imagePayload', { provider })}</p>
       <label className="question-keep"><input type="checkbox" checked={webSearch} disabled={pending || saving || !canSearch} onChange={event => setWebSearch(event.target.checked)} />{t('ux.webSearch')}</label>
       <p className="small-copy">{t(canSearch ? 'ux.webSearchHelp' : 'ux.webSearchUnavailable')}</p>
       <label className="question-keep"><input type="checkbox" checked={keep} disabled={pending || saving} onChange={event => setKeep(event.target.checked)} />{t('ux.keepQuestion')}</label>
@@ -125,14 +135,14 @@ export function SourceQuestionsProvider({ doc, state, bridge, aiAvailable, onOpe
       {!aiAvailable && <p className="small-copy">{t('ux.questionOffline')}</p>}
     </> : <p className="question-empty">{t('ux.selectFirst')}</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {result && <article className="question-result"><h3>{t('ux.answer')}</h3><QuestionAnswer note={result} bridge={bridge} onError={setError} /><p className="small-copy">{t('study.checkAi')} · {result.model}</p><button className="secondary-button" disabled={saved || saving} onClick={() => void save(result)}>{t(saved ? 'ux.questionSaved' : saving ? 'ux.saving' : 'ux.saveQuestion')}</button></article>}
+    {result && <article className="question-result"><h3>{t('ux.answer')}</h3><QuestionAnswer note={result} bridge={bridge} onError={setError} />{textOnly && <p className="small-copy" role="note">{t('concept.imageUnread')}</p>}<p className="small-copy">{t('study.checkAi')} · {result.model}</p><button className="secondary-button" disabled={saved || saving} onClick={() => void save(result)}>{t(saved ? 'ux.questionSaved' : saving ? 'ux.saving' : 'ux.saveQuestion')}</button></article>}
     <h3 className="saved-questions-heading">{t('ux.savedQuestions', { count: notes.length })}</h3>
-    {notes.map(note => <details className="saved-question" key={note.id}><summary>{note.question}</summary><p className="small-copy">{t('reading.unit', { index: (doc?.units.findIndex(unit => unit.id === note.unitId) ?? 0) + 1 })} · {formatDate(note.createdAt)}</p><blockquote lang="">{note.quote}</blockquote><QuestionAnswer note={note} bridge={bridge} onError={setError} /><p className="small-copy">{note.model} · {t('study.checkAi')}</p><button className="text-button" disabled={pending || saving || !!state.busy} onClick={() => { void onOpenSource(note).catch(cause => setError(errorText(cause))); }}>{t('library.openEvidence')}</button>{' · '}<button className="text-button" disabled={pending || saving || !!state.busy} onClick={() => {
+    {notes.map(note => <details className="saved-question" key={note.id}><summary>{note.question}</summary><p className="small-copy">{t('reading.unit', { index: (doc?.units.findIndex(unit => unit.id === note.unitId) ?? 0) + 1 })} · {formatDate(note.createdAt)}</p><blockquote lang=""><NoteExcerpt pdf={!!doc?.pdf} text={note.quote} />{note.context && <p className="preserve-text">{note.context}</p>}</blockquote><QuestionAnswer note={note} bridge={bridge} onError={setError} /><p className="small-copy">{note.model} · {t('study.checkAi')}</p><button className="text-button" disabled={pending || saving || !!state.busy} onClick={() => { void onOpenSource(note).catch(cause => setError(errorText(cause))); }}>{t('library.openEvidence')}</button>{' · '}<button className="text-button" disabled={pending || saving || !!state.busy} onClick={() => {
       if (!window.confirm(t('ux.deleteQuestionConfirm'))) return;
       setSaving(true); void bridge.study({ type: 'delete-question-note', documentId: note.documentId, noteId: note.id }).catch(cause => setError(errorText(cause))).finally(() => { if (alive.current) setSaving(false); });
     }}>{t('ux.deleteQuestion')}</button></details>)}
   </section>;
-  return <Context.Provider value={{ capture, select, selectRange: doc ? selectRange : null, selectingDisabled: pending || saving, available: !!candidate, active, setActive, panel }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ candidate, capture, select, selectRange: doc ? selectRange : null, selectingDisabled: pending || saving, available: !!candidate, active, setActive, panel }}>{children}</Context.Provider>;
 }
 
 function QuestionAnswer({ note, bridge, onError }: { note: SourceQuestionNote; bridge: SwallowBridge; onError: (error: string) => void }) {
@@ -144,7 +154,7 @@ function QuestionAnswer({ note, bridge, onError }: { note: SourceQuestionNote; b
       event.preventDefault(); void bridge.openQuestionSource(citation.url).catch(cause => onError(errorText(cause)));
     }}> [{index + 1}] {citation.title}</a></Fragment>;
   });
-  return <>{note.search && <p className="small-copy">{t(note.search.searched ? 'ux.webSearchUsed' : 'ux.webSearchUnused')}</p>}<p className="preserve-text" lang={note.identity.responseLanguage}>{content}{note.answer.slice(offset)}</p>{note.search?.searched && <p className="small-copy">{t('ux.webSearchPrivacy')}</p>}</>;
+  return <>{note.imageOffset !== undefined && <p className="small-copy">{t('concept.imageUsed')}</p>}{note.search && <p className="small-copy">{t(note.search.searched ? 'ux.webSearchUsed' : 'ux.webSearchUnused')}</p>}<p className="preserve-text" lang={note.identity.responseLanguage}>{content}{note.answer.slice(offset)}</p>{note.search?.searched && <p className="small-copy">{t('ux.webSearchPrivacy')}</p>}</>;
 }
 
 export function AuxiliaryPanel({ children }: { children: ReactNode }) {

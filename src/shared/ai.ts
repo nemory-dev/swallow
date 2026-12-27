@@ -6,6 +6,12 @@ export const isOllamaModel = (model: string | null | undefined): boolean => !!mo
 // Historical model identifiers remain in saved records without enabling their providers.
 export const explanationProvider = (model: string | null | undefined): string => isOllamaModel(model) ? 'Ollama' : model?.startsWith('chatgpt:') ? 'ChatGPT' : 'AI';
 export const pdfAIBlocked = (_state: AppState): boolean => true;
+/** Local models always receive an asked-about figure; ChatGPT only after approval for that one question. Web search never does. */
+export function questionImage(model: string | null | undefined, approved: boolean, webSearch: boolean): 'local' | 'approved' | 'none' {
+  if (webSearch) return 'none';
+  if (isOllamaModel(model)) return 'local';
+  return approved && !!model?.startsWith('chatgpt:') ? 'approved' : 'none';
+}
 export function modelListed(state: AppState): boolean { return state.models.some(model => model.slug === state.library.selectedModel); }
 export function aiUnavailableReason(state: AppState, desktop: boolean): string | null {
   if (!desktop) return 'AI 학습은 데스크톱 앱에서 로컬 서버를 연결하면 사용할 수 있습니다.';

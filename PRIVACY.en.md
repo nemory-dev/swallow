@@ -11,7 +11,7 @@ Maintainer: **nemory**. Privacy questions and private security reports: **nemory
 This section applies to 0.1.3 and later installers and to current source, not to 0.1.2 or earlier. See the [feature guide](docs/learning-workspace.en.md).
 
 - Panel widths and collapsed states are saved in local UI storage. Switching layouts or panels does not send AI requests.
-- A passage question sends only the selected text you previewed and your question to the selected AI provider. The whole document, title, surrounding sentences, images, existing answers and study notes are not attached automatically. A source-comparison request to the same model may follow.
+- A passage question sends only the selected text you previewed and your question to the selected AI provider. The whole document, title, surrounding sentences, existing answers and study notes are not attached automatically. Images are sent only for the figure questions described below. A source-comparison request to the same model may follow.
 - **Allow web search** is off by default and must be enabled for each question. With ChatGPT, search terms may include parts of your question or selection and may reach external search providers through OpenAI’s processing. Usage and latency may increase. Ollama does not offer search, and there is no automatic switch to a paid search provider.
 - Temporary answers are not written to the app database. This does not change AI or search providers’ retention policies. Kept question notes store the quote, location, question, answer, model/provider and creation time, plus search status and citation titles/URLs for searched answers. They are included in archives/backups and are not app-encrypted.
 - Reopening a question note does not search again. Citation links open in the default browser only when you select them. Deleting a question note keeps the source and other records; deleting the document removes its question notes but not separate backups or provider records.
@@ -49,7 +49,13 @@ Whole-document translation sends all translatable text sections in sequence. For
 
 Local Ollama depends on a correctly configured server and trustworthy metadata. You manage server/proxy forwarding, logging and retention. Localhost alone does not guarantee offline operation; cloud disabling and real offline checks are separate.
 
-PDF copying, extraction/OCR, page viewing and notes are local. **PDF AI image explanation is not supported.** The app does not arbitrarily delete old credential files or AI records, or reuse old credentials for a new connection.
+PDF copying, extraction/OCR, page viewing and notes are local. Builds up to 0.1.4 never send PDF images to AI. The current `main` source (next beta) sends **only the crop shown in the preview**, and only when you ask about a figure, table or formula in a PDF.
+
+- **Local Ollama:** included without a separate approval. The request goes to a loopback address on this device; the trust boundary above still applies to what that server does.
+- **ChatGPT:** off by default and approved for each question. Approval never carries over to the next question or another model. When approved, the source-comparison request includes the same crop. Questions with web search never include it.
+- Saved question notes store the figure's position in the PDF, not an image file.
+
+If you cancel importing a scan longer than 30 pages, text already recognised stays temporarily in the `pdf` folder of your data directory so the import can resume. It is removed when the import finishes. The app does not arbitrarily delete old credential files or AI records, or reuse old credentials for a new connection.
 
 ### Additional processing for ChatGPT
 

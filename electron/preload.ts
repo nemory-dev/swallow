@@ -52,6 +52,9 @@ const bridge: SwallowBridge = {
   addDocument: input => invoke('add-document', input), importDocument: folderId => invoke('import-document', folderId),
   cancelImport: () => invoke('cancel-import'),
   studyPdfCopy: id => invoke('study-pdf-copy', id),
+  savePdfCard: input => invoke('save-pdf-card', input),
+  pdfResources: id => invoke('pdf-resources', id),
+  pdfFigures: id => invoke('pdf-figures', id),
   renderPdfPage: (documentId, page) => invoke<string>('render-pdf-page', documentId, page),
   onImportState(listener) {
     const handler = (_event: Electron.IpcRendererEvent, state: PdfImportState) => listener(state);
