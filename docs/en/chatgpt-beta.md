@@ -2,7 +2,7 @@
 
 [한국어](../chatgpt-beta.md) · English · [Documentation](index.md)
 
-Release date of the covered version: 2026-12-27. Applies to [Mac `v0.1.5-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-beta.1), [Windows `v0.1.5-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-windows-beta.1) (both app version `0.1.5-beta.1`) and corresponding source. Public `0.1.0` installers do not include this feature. Both platforms are **betas**; this label does not imply signing, notarization or broader device support.
+Release date of the covered version: 2026-12-27. Applies to [Mac `v0.1.5-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-beta.1) and [Windows `v0.1.4-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1) and corresponding source. Public `0.1.0` installers do not include this feature. Both platforms are **betas**; this label does not imply signing, notarization or broader device support.
 
 ## Connection scope
 
@@ -51,7 +51,7 @@ Windows uses asynchronous DPAPI protection against other Windows users, not comp
 
 The implementation checks OAuth PKCE/state/nonce, JWT signature/issuer/audience/expiry/user identity, preserves issued client/stable host identifiers, stores encrypted data atomically, serializes refresh and handles limits/cancellation. Model/inference requests use official `/v1/models` and `/v1/responses` endpoints with `store:false` and streaming completion checks. Raw authentication errors/tokens are not sent to the UI. JWT verification uses MIT-licensed `jose`.
 
-For the 0.1.5-beta.1 automated tests, packages and synthetic authentication checks on each platform, see the release’s VERIFICATION report (Korean) and `BUILD-INFO.json`. Synthetic authentication/response tests are separate from real account use. **Real OpenAI account login, inference and web search, Mac Keychain recovery, physical audio playback, individual usage deductions and real server revocation remain unverified for this release.** Real-account results from earlier Mac versions are not counted as verification of this installer; the limits above apply equally to English users.
+For the automated tests, packages and synthetic authentication checks on each platform, see the release’s VERIFICATION report (Korean) and `BUILD-INFO.json`. Synthetic authentication/response tests are separate from real account use. **Real OpenAI account login, inference and web search, Mac Keychain recovery, physical audio playback, individual usage deductions and real server revocation remain unverified for this release.** Real-account results from earlier Mac versions are not counted as verification of this installer; the limits above apply equally to English users.
 
 For development checks, use Node `>=24.22.1 <25` and [the contribution setup](../../CONTRIBUTING.en.md):
 

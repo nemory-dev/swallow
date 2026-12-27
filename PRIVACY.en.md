@@ -2,7 +2,7 @@
 
 [한국어](PRIVACY.md) · English · [Documentation](docs/en/index.md)
 
-Updated: 2026-12-27. Applies to local data and optional AI connections in the Swallow `0.1.5-beta.1` Mac/Windows betas. The study workspace, shared-response import, question notes and web search have been in public installers since 0.1.3. The review schedules, PDF study copies and storage change in 0.1.5 are described [separately](#review-schedules-and-pdf-study-copies-in-015). Public `0.1.0` builds do not have ChatGPT connection. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [Windows guide](docs/en/windows-preview.md) for platform verification limits. Store distribution and donation services are outside this notice.
+Updated: 2026-12-27. Applies to local data and optional AI connections in the Swallow Mac `0.1.5-beta.1` and Windows `0.1.4-beta.1` betas. The study workspace, shared-response import, question notes and web search have been in public installers since 0.1.3. The review schedules, PDF study copies and storage change in 0.1.5 are described [separately](#review-schedules-and-pdf-study-copies-in-015). Public `0.1.0` builds do not have ChatGPT connection. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [Windows guide](docs/en/windows-preview.md) for platform verification limits. Store distribution and donation services are outside this notice.
 
 Maintainer: **nemory**. Privacy questions and private security reports: **nemory.dev@gmail.com**. Follow the [security reporting process](SECURITY.en.md) for vulnerabilities.
 
@@ -18,7 +18,7 @@ This section applies to 0.1.3 and later installers and to current source, not to
 
 ## Review schedules and PDF study copies in 0.1.5
 
-This section applies to 0.1.5 and later installers.
+This section applies to 0.1.5 and later installers, currently published for Mac only.
 
 - Review times for individual study notes and review questions you edit are stored in the same SQLite database. Original questions and feedback are not overwritten; review questions are included in note search. Editing review questions, scheduling and recalling now do not send AI requests.
 - On first launch, before upgrading the store from v3 to v4, the app writes `library.pre-note-reviews-v3.sqlite` in the same folder. This copy holds sources, answers and notes up to that point and is not app-encrypted. Deleting documents does not remove it; manage it yourself after confirming your backups.

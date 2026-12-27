@@ -4,7 +4,7 @@
 
 ## Availability
 
-This guide covers Mac `v0.1.5-beta.1` and Windows `v0.1.5-windows-beta.1` (app version `0.1.5-beta.1`), dated December 27, 2026. Earlier installers lack some of these features; see the [changelog](../CHANGELOG.en.md) for differences. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
+This guide covers Mac `v0.1.5-beta.1`, dated December 27, 2026. The current Windows beta (0.1.4) and earlier installers lack some of these features; see the [changelog](../CHANGELOG.en.md) for differences. See each release for download hashes and verification limits. Actual ChatGPT account web search has not been verified for this release.
 
 ## PDF figures and folders
 

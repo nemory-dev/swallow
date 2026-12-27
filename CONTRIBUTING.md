@@ -30,7 +30,7 @@ npm run dev
 
 처음 앱을 체험할 때는 `npm start`로 개발 서버 없이 실행하고 [README의 첫 학습 절차](README.md#첫-학습-확인)를 확인하세요. `npm run preview`는 별도 브라우저 저장소의 미리보기이며 데스크톱 기록·AI 생성·PDF 가져오기를 제공하지 않습니다. `dev`·`preview`는 같은 기본 포트를 사용하므로 동시에 실행하지 않습니다. `npm run build`는 개발 출력만 생성하며 설치본을 만들지 않습니다. 실행·검증에 실제 AI 계정·토큰·로컬 모델을 제공할 필요는 없습니다.
 
-공개 소스와 Windows·Mac `0.1.5-beta.1` 베타는 AI 없는 학습, Ollama 로컬 AI, 선택적 ChatGPT 공식 구독 연결을 제공합니다. 자체 OAuth 구현과 공식 로그인 버튼 자산을 포함하며, 수정된 과거 구독 SDK와 Gemini·Claude 연결은 포함하지 않습니다. 새 제공자를 도입할 때는 사용·재배포 조건과 데이터 흐름을 먼저 검토합니다. [ChatGPT 안내](docs/chatgpt-beta.md)와 [외부 고지](THIRD_PARTY_NOTICES.md)를 확인하세요.
+공개 소스와 Mac `0.1.5-beta.1`·Windows `0.1.4-beta.1` 베타는 AI 없는 학습, Ollama 로컬 AI, 선택적 ChatGPT 공식 구독 연결을 제공합니다. 자체 OAuth 구현과 공식 로그인 버튼 자산을 포함하며, 수정된 과거 구독 SDK와 Gemini·Claude 연결은 포함하지 않습니다. 새 제공자를 도입할 때는 사용·재배포 조건과 데이터 흐름을 먼저 검토합니다. [ChatGPT 안내](docs/chatgpt-beta.md)와 [외부 고지](THIRD_PARTY_NOTICES.md)를 확인하세요.
 
 ## 이슈에서 Pull Request까지
 

@@ -2,7 +2,7 @@
 
 한국어 · [English](en/chatgpt-beta.md) · [문서 목차](index.md)
 
-대상 버전 기준일: 2026-12-27. 대상: [Mac `v0.1.5-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-beta.1)·[Windows `v0.1.5-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-windows-beta.1)(앱 내부 버전 모두 `0.1.5-beta.1`)와 해당 소스. 이전 공개 `0.1.0` 계열 설치본에는 이 기능이 없습니다. 두 플랫폼의 사용자용 배포 단계 명칭은 **베타**이며 서명·공증·지원 기기 확대를 의미하지 않습니다.
+대상 버전 기준일: 2026-12-27. 대상: [Mac `v0.1.5-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.5-beta.1)·[Windows `v0.1.4-windows-beta.1`](https://github.com/nemory-dev/swallow/releases/tag/v0.1.4-windows-beta.1)와 해당 소스. 이전 공개 `0.1.0` 계열 설치본에는 이 기능이 없습니다. 두 플랫폼의 사용자용 배포 단계 명칭은 **베타**이며 서명·공증·지원 기기 확대를 의미하지 않습니다.
 
 ## 이번 버전의 연결 범위
 
@@ -49,7 +49,7 @@ Gemini·Claude에 요청문을 복사하고 사용자가 공식 웹앱에서 직
 
 공식 OAuth PKCE·state·nonce·JWT 서명/issuer/audience/만료/동일 사용자 검사, 발급 client ID와 안정된 host ID 보존, 원자적 암호화 저장, refresh 직렬화, 한도 오류와 취소 처리를 포함합니다. 요청은 공식 `/v1/models` 및 `/v1/responses`만 사용하며 `store:false`·스트리밍 완료 확인을 적용합니다. 인증 오류의 원문·토큰은 UI로 전달하지 않습니다. JWT 검증에는 MIT 라이선스 `jose`를 사용합니다.
 
-이번 0.1.5-beta.1의 플랫폼별 자동 테스트·패키지·합성 인증 검증 범위는 각 릴리스의 VERIFICATION 문서와 BUILD-INFO.json을 확인하세요. 합성 인증·응답 시험과 실제 계정 사용은 구분합니다. **실제 OpenAI 계정의 로그인·추론·외부 검색, Mac Keychain 복원, 물리 음성 청취, 개별 사용량 차감·실제 서버 철회는 이번 릴리스에서 미검증입니다.** 이전 버전의 Mac 실계정 결과를 이번 설치본의 실계정 검증으로 계산하지 않습니다.
+이 버전들의 플랫폼별 자동 테스트·패키지·합성 인증 검증 범위는 각 릴리스의 VERIFICATION 문서와 BUILD-INFO.json을 확인하세요. 합성 인증·응답 시험과 실제 계정 사용은 구분합니다. **실제 OpenAI 계정의 로그인·추론·외부 검색, Mac Keychain 복원, 물리 음성 청취, 개별 사용량 차감·실제 서버 철회는 이번 릴리스에서 미검증입니다.** 이전 버전의 Mac 실계정 결과를 이번 설치본의 실계정 검증으로 계산하지 않습니다.
 
 개발 검증은 Node 24.22.1 이상(25 미만)에서 다음 명령을 사용합니다.
 

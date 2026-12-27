@@ -4,7 +4,7 @@
 
 ## 0.1.5-beta.1 — 2026-12-27
 
-Reading, review and PDF update for the Mac Apple Silicon and Windows x64 betas. **The learning database format changes**, so quit the old app and back up the entire data folder before updating manually. See each release’s VERIFICATION report for what was tested.
+Published first for Mac Apple Silicon; Windows x64 will follow after a check on a real PC. This beta updates reading, review and PDF features. **The learning database format changes**, so quit the old app and back up the entire data folder before updating manually. See each release’s VERIFICATION report for what was tested.
 
 ### Reading and review
 

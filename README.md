@@ -8,12 +8,12 @@ Swallow는 원문을 작은 부분부터 읽고, 내 말로 답하고, 요점노
 
 | 지금 다운로드 | 지원 기기 | 설치 방법 |
 | --- | --- | --- |
-| **[Windows 베타 0.1.5 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | ZIP 전체를 풀고 `Swallow.exe` 실행 |
+| **[Windows 베타 0.1.4 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | ZIP 전체를 풀고 `Swallow.exe` 실행 |
 | **[Mac 베타 0.1.5 DMG](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/Swallow-0.1.5-beta.1-macOS-arm64-unsigned.dmg)** · [체크섬](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/SHA256SUMS.txt) | macOS 15 이상 · Apple Silicon(M1 이후) | DMG를 열고 응용 프로그램 폴더로 복사 |
 
 설치본 실행에 Node.js·npm·소스 코드는 필요하지 않습니다. **[실제 앱 화면과 설치 안내](https://nemory-dev.github.io/swallow/)**를 먼저 살펴보세요. GitHub의 **Code → Download ZIP**과 릴리스의 **Source code**는 앱 설치 파일이 아닙니다.
 
-**Windows·Mac 베타 `0.1.5-beta.1`은 기존 ChatGPT 구독 연결을 제공합니다.** OpenAI 공식 로그인 후 Swallow 안에서 설명·피드백·번역 초안을 요청할 수 있습니다. 사용법·구독 사용량·계정 제한 위험·검증 범위는 [ChatGPT 베타 안내](docs/chatgpt-beta.md)를 확인하세요.
+**최신 베타는 Mac `0.1.5-beta.1`, Windows `0.1.4-beta.1`입니다.** Windows 0.1.5는 실제 PC에서 확인한 뒤 공개할 예정입니다. 두 베타 모두 기존 ChatGPT 구독 연결을 제공합니다. OpenAI 공식 로그인 후 Swallow 안에서 설명·피드백·번역 초안을 요청할 수 있습니다. 사용법·구독 사용량·계정 제한 위험·검증 범위는 [ChatGPT 베타 안내](docs/chatgpt-beta.md)를 확인하세요.
 
 현재 Windows는 코드 서명 없는 베타, Mac은 Developer ID 서명·Apple 공증 없는 베타이며 자동 업데이트는 제공하지 않습니다. 새 Windows 설치본은 CI의 합성 ChatGPT·OS 암호화·저장/PDF 시험을 통과했습니다. **실제 Windows PC의 ChatGPT 로그인·추론과 스피커·헤드폰 청취는 미확인**입니다. [Windows 안내](docs/windows-preview.md)와 아래 Mac 설치 안내에서 확인 범위와 실행 절차를 볼 수 있습니다.
 
@@ -115,7 +115,7 @@ npm start
 
 ## 첫 학습 확인
 
-설치본과 소스 실행에서 같은 순서로 확인합니다. 로그인이나 Ollama 설치는 필요하지 않습니다.
+Mac 0.1.5 설치본과 소스 실행에서 같은 순서로 확인합니다. 로그인이나 Ollama 설치는 필요하지 않습니다. Windows 0.1.4는 버튼 이름이 다르므로 [Windows 안내](docs/windows-preview.md#첫-확인-순서)를 따르세요.
 
 1. **예제 읽어보기**를 선택합니다. 원문이 바로 열립니다.
 2. 원문을 읽고 **내 말로 답하기**를 선택합니다. 답하지 않고 계속 읽어도 됩니다.
@@ -167,7 +167,7 @@ npm run make:mac:arm64     # 빌드 후 Swallow.app + DMG 생성
 
 ## 학습 흐름
 
-**Mac `v0.1.5-beta.1`·Windows `v0.1.5-windows-beta.1`**에는 원문부터 바로 읽는 화면, 쓰다 만 답변을 남기고 계속 읽기, 창 하나로 끝나는 자료 추가, PDF에서 지금 읽을 부분 표시, 요점노트 복습 예약, 스캔한 책 읽기(긴 스캔은 macOS 전용), PDF 그림 질문이 새로 들어갔습니다. [사용법](docs/learning-workspace.md) · [English feature guide](docs/learning-workspace.en.md)를 확인하세요.
+**Mac `v0.1.5-beta.1`**에는 원문부터 바로 읽는 화면, 쓰다 만 답변을 남기고 계속 읽기, 창 하나로 끝나는 자료 추가, PDF에서 지금 읽을 부분 표시, 요점노트 복습 예약, 스캔한 책 읽기(긴 스캔은 macOS 전용), PDF 그림 질문이 새로 들어갔습니다. [사용법](docs/learning-workspace.md) · [English feature guide](docs/learning-workspace.en.md)를 확인하세요.
 
 1. 텍스트·Markdown·공개 URL 또는 PDF를 가져옵니다. 읽기와 답변·노트 저장에는 AI가 필요하지 않습니다.
 2. 자료를 열면 읽던 위치의 원문부터 바로 읽습니다. 답변을 끝내지 않아도 **나중에 이어쓰고 다음 읽기**로 넘어가고, 쓰던 내용은 **작성 중** 목록에서 이어 씁니다. AI가 연결됐다면 짧은 설명·더 쉽게·예시를 선택할 수 있습니다.

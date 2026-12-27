@@ -8,12 +8,12 @@ Swallow is a **free, open-source desktop learning app**. Read a short passage, r
 
 | Download | Supported devices | Installation |
 | --- | --- | --- |
-| **[Windows beta 0.1.5 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/Swallow-0.1.5-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | Extract the entire ZIP and run `Swallow.exe` |
+| **[Windows beta 0.1.4 ZIP](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/Swallow-0.1.4-beta.1-windows-x64-trial-unsigned.zip)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.4-windows-beta.1/SHA256SUMS) | Windows 11 · Intel/AMD x64 | Extract the entire ZIP and run `Swallow.exe` |
 | **[Mac beta 0.1.5 DMG](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/Swallow-0.1.5-beta.1-macOS-arm64-unsigned.dmg)** · [Checksum](https://github.com/nemory-dev/swallow/releases/download/v0.1.5-beta.1/SHA256SUMS.txt) | macOS 15+ · Apple Silicon (M1 or later) | Open the DMG and copy the app to Applications |
 
 Running a packaged app does not require Node.js, npm or source code. GitHub’s **Code → Download ZIP** and release **Source code** archives are not installers. The [project website](https://nemory-dev.github.io/swallow/) has screenshots and Korean installation instructions; English instructions are below and in the [Windows guide](docs/en/windows-preview.md).
 
-Both platform betas have app version `0.1.5-beta.1` and optional [ChatGPT plan connection](docs/en/chatgpt-beta.md). Windows builds are unsigned. Mac builds have no Developer ID signature or Apple notarization. Automatic updates are not available. Windows CI covers synthetic ChatGPT authentication, OS credential protection, storage and PDF tests; **this version’s real Windows PC login/inference and speaker/headphone playback remain unverified**.
+The latest betas are Mac `0.1.5-beta.1` and Windows `0.1.4-beta.1`. Windows 0.1.5 will follow after a check on a real PC. Both have optional [ChatGPT plan connection](docs/en/chatgpt-beta.md). Windows builds are unsigned. Mac builds have no Developer ID signature or Apple notarization. Automatic updates are not available. Windows CI covers synthetic ChatGPT authentication, OS credential protection, storage and PDF tests; **this version’s real Windows PC login/inference and speaker/headphone playback remain unverified**.
 
 ## What you can do
 
@@ -99,6 +99,8 @@ For an existing checkout, start with `npm ci` in its directory. Installation use
 ## Your first study session
 
 No login or Ollama installation is needed. If the interface is Korean, choose **언어 설정 → 앱 표시 언어 → 영어** first.
+
+These steps match Mac 0.1.5 and source runs. Windows 0.1.4 uses different labels; see the [Windows guide](docs/en/windows-preview.md#first-checks).
 
 1. Choose **Read a sample**. The source opens right away.
 2. Read it and select **Answer in my own words**. You can also keep reading without answering.

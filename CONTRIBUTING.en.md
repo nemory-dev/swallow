@@ -28,7 +28,7 @@ In an existing checkout, check your tools and run `npm ci` there. If nvm is inst
 
 `npm run dev` builds and opens the app with a server on `127.0.0.1:5173`. Renderer edits reload; restart for `electron/`, `src/shared/` and `src/learning/` changes. Quit the Mac app with `⌘Q` and stop the server with `Ctrl+C`. For a first session use `npm start` without a development server. `npm run preview` uses separate browser storage and excludes desktop AI generation/PDF import. Do not run `dev` and `preview` on the same port. `npm run build` does not create an installer. Real AI accounts, tokens and models are not required for development checks.
 
-Current public source and 0.1.5 betas include learning without AI, local Ollama and optional official ChatGPT plan connection, using an independently implemented OAuth flow and an official sign-in button asset. They exclude the old modified subscription SDK and Gemini/Claude connections. Review usage/redistribution terms and data flow before introducing providers. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+Current public source and the Mac 0.1.5 and Windows 0.1.4 betas include learning without AI, local Ollama and optional official ChatGPT plan connection, using an independently implemented OAuth flow and an official sign-in button asset. They exclude the old modified subscription SDK and Gemini/Claude connections. Review usage/redistribution terms and data flow before introducing providers. See the [ChatGPT guide](docs/en/chatgpt-beta.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## From an issue to a pull request
 

@@ -15,7 +15,7 @@ Do not send passwords, OAuth tokens, session cookies, credential files, real lea
 
 ## Handling and support scope
 
-The repository and Mac/Windows `0.1.5-beta.1` installers are public betas. We prioritize the latest public beta and `main`; reports about older versions are welcome when the version is identified. Separate security patches for every old version and long-term support are not promised. Follow the [README](README.en.md) to back up learning data and update manually.
+The repository and Mac `0.1.5-beta.1` and Windows `0.1.4-beta.1` installers are public betas. We prioritize the latest public beta and `main`; reports about older versions are welcome when the version is identified. Separate security patches for every old version and long-term support are not promised. Follow the [README](README.en.md) to back up learning data and update manually.
 
 Reports are assessed for reproducibility, user impact and exploitation conditions. Mitigation/fixes and verification precede coordination with the reporter about disclosure. There is no promised response deadline, fix deadline or bounty.
 
