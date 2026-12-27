@@ -22,7 +22,7 @@ Toggle **Library** and **Side panel** independently. Drag a divider to resize; d
 
 ## Import a shared ChatGPT response
 
-1. Paste a public `/s/t_…` or `/share/…` ChatGPT link into the document-link input and fetch the source.
+1. Paste a public `/s/t_…` or `/share/…` ChatGPT link into **Link or source text** (**Document link** in 0.1.4 and earlier) and fetch the source.
 2. Select one response if the link contains several. Preview the text, tables and diagrams; enlarge complex blocks with the original-view control before saving.
 3. Saved text and visual blocks remain readable offline. Importing does not require an AI connection.
 

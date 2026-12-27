@@ -56,8 +56,8 @@ async function launch() {
 }
 async function importPdf(name, start = true) {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(root, 'tests/fixtures/pdf', name));
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
-  const chooser = page.getByRole('dialog', { name: '파일 가져오기', exact: true });
+  await page.locator('.add-button').click();
+  const chooser = page.getByRole('dialog', { name: '학습 자료 추가', exact: true });
   await chooser.getByRole('button', { name: '파일 선택', exact: true }).click();
   await chooser.waitFor({ state: 'hidden', timeout: 60000 });
   if (start) {

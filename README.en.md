@@ -161,7 +161,7 @@ Feedback provides a source-comparison instruction and an exact quotation chosen 
 Since 0.1.3, the desktop app can import a selected response from a ChatGPT shared link (`/s/t_…` or `/share/…`).
 
 1. Create a link to the response in ChatGPT and check the sharing scope in its preview.
-2. In **Add study document**, paste it into **Document link** and fetch the content. If the page contains multiple responses, select the one to import.
+2. In the add-material window, paste it into **Link or source text** (**Document link** in 0.1.4 and earlier) and select **Fetch text**. If the page contains multiple responses, select the one to import.
 3. Expand the source preview, check its tables and diagrams, then save. Complex blocks have an enlarged view with zoom controls.
 4. The saved source, tables and diagrams can be read offline. Search, translation and AI study use the accompanying text; this feature does not give the AI visual understanding of diagrams.
 

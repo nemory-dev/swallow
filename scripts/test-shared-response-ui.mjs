@@ -25,15 +25,22 @@ let {app,page}=await launch();
 try {
   if(!live) await app.evaluate(async({session})=>{await session.fromPartition('swallow-public-share',{cache:false}).protocol.handle('https',()=>new Response('<html><body>이 공유된 메시지는 삭제되어 더 이상 볼 수 없습니다.</body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}}));});
   await page.locator('.add-button').click();
-  await page.getByRole('textbox',{name:'문서 링크',exact:true}).fill(url);
+  await page.getByRole('textbox',{name:'링크 또는 원문',exact:true}).fill(url);
   await page.getByRole('button',{name:'본문 가져오기',exact:true}).click();
   if(!live){
     await page.getByRole('alert').filter({hasText:'공유 메시지가 삭제'}).waitFor({timeout:10000});
-    assert.equal(await page.locator('.source-input').inputValue(),'');
+    assert.equal(await page.locator('.source-input').inputValue(),url);
     await app.evaluate(async({session},html)=>{const isolated=session.fromPartition('swallow-public-share',{cache:false});isolated.protocol.unhandle('https');await isolated.protocol.handle('https',()=>new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}}));},fixture);
     await page.getByRole('button',{name:'본문 가져오기',exact:true}).click();
     await page.getByRole('combobox',{name:'가져올 응답',exact:true}).waitFor({timeout:65000});
     assert.equal(await page.locator('.source-input').inputValue(),'');
+    // A different link must drop the previous origin and its response choices.
+    await page.locator('.source-input').fill('https://example.com/other');
+    assert.equal(await page.getByRole('combobox',{name:'가져올 응답',exact:true}).count(),0);
+    assert.equal(await page.locator('.imported-source').count(),0);
+    await page.locator('.source-input').fill(url);
+    await page.getByRole('button',{name:'본문 가져오기',exact:true}).click();
+    await page.getByRole('combobox',{name:'가져올 응답',exact:true}).waitFor({timeout:65000});
     await page.getByRole('combobox',{name:'가져올 응답',exact:true}).selectOption('final');
   }
   await page.locator('.shared-source-preview').waitFor({timeout:65000});

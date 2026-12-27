@@ -67,8 +67,7 @@ try {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, book);
   const importBook = async () => {
     await page.getByRole('button', { name: '내 자료 열기', exact: true }).click();
-    await page.getByRole('button', { name: /PDF·텍스트 파일 가져오기/ }).click();
-    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
+    await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
   };
   await importBook();
   await page.getByText(/\/ 32쪽 · 취소해도/).waitFor();

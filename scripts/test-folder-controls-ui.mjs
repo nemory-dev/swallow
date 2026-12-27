@@ -16,7 +16,7 @@ await mkdir(output, { recursive: true });
 const errors = [];
 let app, page;
 const state = () => page.evaluate(() => window.swallow.getState());
-const importDialog = () => page.getByRole('dialog', { name: '파일 가져오기', exact: true });
+const importDialog = () => page.getByRole('dialog', { name: '학습 자료 추가', exact: true });
 async function launch() {
   const env = { ...process.env, SWALLOW_DATA_DIR: data }; delete env.SWALLOW_DEV_URL;
   app = await electron.launch({ executablePath: packagedApp ? join(packagedApp, 'Contents/MacOS/Swallow') : electronPath, args: packagedApp ? [] : ['.'], cwd: root, env });
@@ -44,15 +44,12 @@ try {
   assert.equal(await page.locator('#library-panel').isVisible(), true);
   // The empty workspace entry also opens the folder chooser. Cancel makes no document.
   await page.getByRole('button', { name: '내 자료 열기', exact: true }).click();
-  await page.getByRole('button', { name: 'PDF·텍스트 파일 가져오기', exact: true }).click();
   assert.equal(await importDialog().getByLabel('학습 폴더', { exact: true }).inputValue(), '');
-  await importDialog().getByText(/아직 학습 폴더가 없습니다/).waitFor();
-  await importDialog().getByRole('button', { name: '취소', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: 'PDF·텍스트 파일 가져오기', exact: true }).evaluate(element => element === document.activeElement), true, 'Cancel restores focus to the import button');
   await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button', { name: '내 자료 열기', exact: true }).evaluate(element => element === document.activeElement), true, 'Closing restores focus to the opener');
   assert.equal((await state()).documents.length, 0);
   const folders = await page.evaluate(async () => [await window.swallow.createFolder('논문'), await window.swallow.createFolder('복습')]);
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+  await page.locator('.add-button').click();
   await importDialog().getByLabel('학습 폴더', { exact: true }).selectOption(folders[0].id);
   await chooseFile(join(root, 'tests/fixtures/pdf/diagram.pdf'));
   await importDialog().waitFor({ state: 'hidden', timeout: 30000 });
@@ -91,19 +88,23 @@ try {
   assert.deepEqual(await page.evaluate(id => window.swallow.getStudyWorkspace(id), pdfId), workspaceBefore);
   // Selected scope supplies the default, but importing into another folder is explicit.
   await page.getByRole('button', { name: '복습', exact: true }).click();
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+  await page.locator('.add-button').click();
   assert.equal(await importDialog().getByLabel('학습 폴더', { exact: true }).inputValue(), folders[1].id);
   await importDialog().getByLabel('학습 폴더', { exact: true }).selectOption(folders[0].id);
-  await chooseFile(null); await importDialog().waitFor({ state: 'hidden' });
+  await chooseFile(null);
+  // Cancelling the file picker keeps the window and the chosen folder.
+  await importDialog().getByRole('button', { name: '파일 선택', exact: true }).and(page.locator(':enabled')).waitFor();
+  assert.equal(await importDialog().getByLabel('학습 폴더', { exact: true }).inputValue(), folders[0].id);
+  await page.keyboard.press('Escape'); await importDialog().waitFor({ state: 'hidden' });
   assert.equal((await state()).documents.length, 1);
   assert.equal(await page.getByRole('button', { name: '복습', exact: true }).getAttribute('aria-pressed'), 'true');
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+  await page.locator('.add-button').click();
   await chooseFile(join(data, 'missing.pdf'));
   await importDialog().getByRole('alert').waitFor();
   assert.equal((await state()).documents.length, 1);
   await page.screenshot({ path: join(output, 'import-error.png') });
-  await importDialog().getByRole('button', { name: '취소', exact: true }).click();
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+  await importDialog().getByRole('button', { name: '문서 추가 닫기', exact: true }).click();
+  await page.locator('.add-button').click();
   await importDialog().getByLabel('학습 폴더', { exact: true }).selectOption(folders[0].id);
   await page.evaluate(id => window.swallow.deleteFolder(id), folders[0].id);
   await importDialog().getByRole('alert').filter({ hasText: '선택한 폴더가 삭제되었습니다.' }).waitFor();
@@ -116,13 +117,13 @@ try {
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'en', responseLanguage: 'ko' }));
   await page.getByRole('button', { name: 'Collapse library', exact: true }).click();
   await page.getByRole('button', { name: 'Expand library', exact: true }).click();
-  await page.getByRole('button', { name: /^Import file/ }).click();
-  await page.getByRole('dialog', { name: 'Import file', exact: true }).getByLabel('Study folders', { exact: true }).waitFor();
+  await page.locator('.add-button').click();
+  await page.getByRole('dialog', { name: 'Add study material', exact: true }).getByLabel('Study folders', { exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'ko', responseLanguage: 'ko' }));
   await page.setViewportSize({ width: 780, height: 850 });
   await page.getByRole('button', { name: '자료 목록 펼치기', exact: true }).click();
-  await page.getByRole('button', { name: /^파일 가져오기/ }).click();
+  await page.locator('.add-button').click();
   await importDialog().waitFor(); await page.keyboard.press('Escape');
   await importDialog().waitFor({ state: 'hidden' }); await page.keyboard.press('Escape');
   await page.locator('#library-panel').waitFor({ state: 'hidden' });

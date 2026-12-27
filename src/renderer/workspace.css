@@ -103,7 +103,13 @@
 .study-unfinished li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; font-size: 13px; }
 .study-turn .answer-actions { gap: 8px 12px; }
 .study-connection, .study-pane .inline-error { scroll-margin-block: 12px; }
-.import-choices { gap: 8px; }
+.file-choice { margin-top:14px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.document-dialog .file-choice .small-copy { margin:0; }
+.add-divider { display:flex; align-items:center; gap:12px; margin:18px 0 0; color:#77846b; font-size:11px; }
+.add-divider::before, .add-divider::after { content:''; flex:1; border-top:1px solid var(--line); }
+.add-details { margin-top:18px; font-size:12px; }
+.add-details > summary { cursor:pointer; }
+.document-dialog .source-input { min-height:150px; }
 @media (max-height: 800px) {
   .adjustable-workspace .study-pane { padding-block: 12px 22px; }
   .study-pane .document-heading { margin-block: 6px; font-size: 22px; }

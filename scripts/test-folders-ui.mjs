@@ -30,8 +30,8 @@ try {
   const folderId = (await state()).folders[0].id;
   await page.getByRole('button', { name: '＋ 문서 추가', exact: true }).click();
   let dialog = page.locator('.document-dialog[open]');
-  await dialog.getByLabel(/^제목/).fill('폴더 자료');
-  await dialog.getByLabel('원문', { exact: true }).fill('공통 원문에서 AI Agent를 학습합니다. '.repeat(60));
+  await dialog.locator('.add-details > summary').click(); await dialog.getByLabel(/^제목/).fill('폴더 자료');
+  await dialog.getByLabel('링크 또는 원문', { exact: true }).fill('공통 원문에서 AI Agent를 학습합니다. '.repeat(60));
   await dialog.getByRole('button', { name: /추가|저장|시작/ }).last().click();
   await dialog.waitFor({ state: 'hidden' });
   let snapshot = await state(); const id = snapshot.library.activeDocumentId;
@@ -91,9 +91,9 @@ try {
   for (const path of [textPath, join(projectRoot, 'tests/fixtures/pdf/diagram.pdf')]) {
     const count = (await state()).documents.length;
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, path);
-    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).waitFor({ state: 'hidden' });
-    await page.getByRole('button', { name: /^파일 가져오기 [.]pdf/ }).click();
-    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
+    await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).waitFor({ state: 'hidden' });
+    await page.locator('.add-button').click();
+    await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.waitForFunction(count => globalThis.__folderState.documents.length === count + 1, count, { timeout: 30000 });
     snapshot = await state(); assert.equal(snapshot.documents.find(doc => doc.id === snapshot.library.activeDocumentId).folderId, importFolderId);
   }
@@ -118,14 +118,14 @@ try {
   await page.locator('.review-button strong').filter({ hasText: /^1$/ }).waitFor();
   // A deleted target must reject a pending add, retaining the user's input.
   await page.getByRole('button', { name: '＋ 문서 추가', exact: true }).click();
-  await dialog.getByLabel(/^제목/).fill('저장하면 안 되는 자료'); await dialog.getByLabel('원문', { exact: true }).fill('작성 중인 입력을 보존합니다.');
+  await dialog.locator('.add-details > summary').click(); await dialog.getByLabel(/^제목/).fill('저장하면 안 되는 자료'); await dialog.getByLabel('링크 또는 원문', { exact: true }).fill('작성 중인 입력을 보존합니다.');
   const count = (await state()).documents.length;
   await page.evaluate(id => window.swallow.deleteFolder(id), importFolderId);
-  await dialog.getByRole('button', { name: '추가하고 공부하기', exact: true }).click();
   await dialog.getByRole('alert').filter({ hasText: '폴더' }).waitFor();
   assert.equal((await state()).documents.length, count); assert.equal(await dialog.locator('textarea.source-input').inputValue(), '작성 중인 입력을 보존합니다.');
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'en', responseLanguage: 'ko' }));
-  await dialog.getByRole('alert').filter({ hasText: 'choose another folder' }).waitFor();
+  await dialog.getByRole('alert').filter({ hasText: 'Choose another folder' }).waitFor();
+  assert.equal(await dialog.locator('.dialog-footer .primary-button').isDisabled(), true);
   assert.equal(await dialog.locator('textarea.source-input').inputValue(), '작성 중인 입력을 보존합니다.');
   await page.evaluate(() => window.swallow.setLanguagePreferences({ uiLocale: 'ko', responseLanguage: 'ko' }));
   await dialog.getByRole('button', { name: '문서 추가 닫기', exact: true }).click();

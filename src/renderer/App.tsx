@@ -7,7 +7,6 @@ import { ReviewDialog } from './StudyReview.js';
 import type { DocumentSummary, DueReview, LibraryScope } from '../shared/types.js';
 import { useEffect, useRef, useState } from 'react';
 import { AddDocumentDialog } from './AddDocumentDialog.js';
-import { FileImportDialog } from './FileImportDialog.js';
 import { readingConcepts, conceptIndex } from '../learning/pdf-concepts.js';
 import { PdfOriginal, VisualEvidenceList } from './PdfReader.js';
 import { WorkspaceLayout, PanelDivider, useWorkspace, type WorkspaceMode } from './WorkspaceLayout.js';
@@ -151,8 +150,6 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const [error, setError] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [addingFolderId, setAddingFolderId] = useState<string | null>(null);
-  const [importingFile, setImportingFile] = useState(false);
   const [scope, setScope] = useState<LibraryScope>({ kind: 'all' });
   const [folderEditing, setFolderEditing] = useState(false);
   const [operationPending, setPending] = useState(false);
@@ -176,7 +173,7 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   const readerRef = useRef<HTMLElement>(null);
   const [reviewItems, setReviewItems] = useState<DueReview[] | null>(null);
   const [clockTick, setClockTick] = useState(0);
-  const updateBlocked = !!reviewItems || flowPending || !!requestedTranslation || !!state?.busy || adding || importingFile || folderEditing || importState.status !== 'idle';
+  const updateBlocked = !!reviewItems || flowPending || !!requestedTranslation || !!state?.busy || adding || folderEditing || importState.status !== 'idle';
   const updateBlockedRef = useRef(updateBlocked); updateBlockedRef.current = updateBlocked;
   async function installUpdate() {
     if (pendingRef.current || updateBlockedRef.current) throw new Error(t('errors.updateBlocked'));
@@ -235,8 +232,11 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
     if (!nextReviews.has(item.documentId)) nextReviews.set(item.documentId, item.reviewAt);
   }
   const firstStudy = !documents.length && scope.kind === 'all';
-  const openAddDocument = () => { setAddingFolderId(targetFolderId); setError(null); setAdding(true); };
-  const openFileImport = () => { setError(null); setImportingFile(true); };
+  const showAdded = (folderId: string | null) => {
+    if (folderId !== targetFolderId || effectiveScope.kind !== 'all') setScope(folderId ? { kind: 'folder', folderId } : { kind: 'unfiled' });
+    setAdding(false); setLegacy(false); setActivity('study');
+  };
+  const openAddDocument = () => { setError(null); setAdding(true); };
   const folderPending = pending || importState.status !== 'idle';
   const currentFolderId = documents.find(doc => doc.id === activeDocument?.id)?.folderId;
   const currentFolderName = folders.find(folder => folder.id === currentFolderId)?.name ?? t('folder.unfiled');
@@ -412,7 +412,6 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
         <div className="library-title"><h1>{t('library.myStudy')}</h1><span>{bridge.mode === 'browser' ? `${formatNumber(documents.filter(doc => !doc.archived).length)}/20` : t('count.items', { count: documents.filter(doc => !doc.archived).length })}</span></div>
         <button className="primary-button add-button" disabled={pending || (bridge.mode === 'browser' && documents.length >= 20)} onClick={openAddDocument}>{t('document.addButton')}</button>
         {importState.status !== 'idle' && <p className="small-copy" role="status">{localizeText(importState.message)}{importState.status === 'importing' && <button className="text-button" onClick={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))}>{t('document.cancelImport')}</button>}</p>}
-        <button className="import-button" disabled={pending || (bridge.mode === 'browser' && documents.length >= 20)} onClick={openFileImport}>{t('document.importFile')} <span>{bridge.mode === 'desktop' ? '.pdf · .txt · .md' : '.txt · .md'}</span></button>
         {bridge.mode === 'desktop' && <LibraryTools key={`${effectiveScope.kind}:${targetFolderId ?? ''}`} scope={effectiveScope} scopeName={scopeName} bridge={bridge} documents={documents.filter(doc => inScope(doc.folderId, effectiveScope))} storage={state.storage} pending={pending} open={async reference => { if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveUnratedDraft(); await bridge.openEvidence(reference); setHiddenSource(false); setLongTool(null); setLegacy(true); }} archive={async () => { if (!activeDocument) throw new Error('보관할 문서를 먼저 선택하세요.'); if (pendingRef.current) throw new Error('다른 작업이 진행 중입니다.'); await saveUnratedDraft(); await bridge.archiveDocument(activeDocument.id); }} />}
         <FolderNavigation folders={folders} documents={documents} scope={effectiveScope} select={setScope} pending={folderPending} error={error} editingChanged={setFolderEditing} create={name => perform(async () => { const folder = await bridge.createFolder(name); setScope({ kind: 'folder', folderId: folder.id }); })} rename={(id, name) => perform(() => bridge.renameFolder(id, name))} remove={id => run(() => bridge.deleteFolder(id))} />
         <p className="library-scope">{t('library.scopeHeading', { name: scopeName })}</p>
@@ -514,28 +513,26 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
           </div>
         </>}
         {!firstStudy && <div className="empty-actions">
-          <button className="secondary-button" disabled={pending} onClick={openAddDocument}>{t('study.importSource')}</button>
-          <button className="secondary-button" disabled={pending} onClick={openFileImport}>{bridge.mode === 'desktop' ? t('study.importFiles') : t('study.importText')}</button>
+          <button className="secondary-button" disabled={pending} onClick={openAddDocument}>{t('ux.import')}</button>
         </div>}
         <p className="empty-footnote">{firstStudy ? t('ux.firstHelp') : t('study.storageHelp')}</p>
       </main>}
     </SourceQuestionsProvider></WorkspaceLayout>
-    {importingFile && <FileImportDialog folders={folders} initialFolderId={targetFolderId} mode={bridge.mode} pending={pending} importState={importState} error={error} onClose={() => setImportingFile(false)} onCancelImport={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))} onImport={async folderId => {
-      const success = await perform(async () => {
-        await saveUnratedDraft();
-        await bridge.importDocument(folderId);
-        const next = await bridge.getState();
-        if (next.library.activeDocumentId !== state.library.activeDocumentId) {
-          setScope(folderId ? { kind: 'folder', folderId } : { kind: 'unfiled' });
-          setAdding(false); setLegacy(false); setActivity('study');
-        }
-      });
-      if (success) setImportingFile(false);
-    }} />}
-    {adding && <AddDocumentDialog onFile={openFileImport} folderName={addingFolderId ? folders.find(folder => folder.id === addingFolderId)?.name ?? t('folder.deleted') : t('folder.unfiled')} bridge={bridge} pending={pending} error={error} onClose={() => setAdding(false)} onAdd={async input => {
-      const success = await perform(async () => { await saveUnratedDraft(); await bridge.addDocument({ ...input, folderId: addingFolderId }); });
-      if (success) { setAdding(false); setLegacy(false); setActivity('study'); }
-      return success;
-    }} />}
+    {adding && <AddDocumentDialog bridge={bridge} folders={folders} initialFolderId={targetFolderId} importState={importState} pending={pending} error={error}
+      onClose={() => setAdding(false)} onCancelImport={() => void bridge.cancelImport().catch(cause => setError(errorMessage(cause)))}
+      onAdd={async input => {
+        const success = await perform(async () => { await saveUnratedDraft(); await bridge.addDocument(input); });
+        if (success) showAdded(input.folderId ?? null);
+      }}
+      onImport={async folderId => {
+        let added = false;
+        const success = await perform(async () => {
+          await saveUnratedDraft();
+          await bridge.importDocument(folderId);
+          added = (await bridge.getState()).library.activeDocumentId !== state.library.activeDocumentId;
+        });
+        // Closing the system file picker adds nothing, so the window and folder choice stay.
+        if (success && added) showAdded(folderId);
+      }} />}
   </div></UpdatePreparationContext.Provider>;
 }

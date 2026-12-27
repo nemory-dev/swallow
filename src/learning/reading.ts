@@ -57,6 +57,11 @@ export function speechText(source: string): string {
     .replace(/^\s*>\s?/gm, '').trim();
 }
 
+/** A lone http(s) address pasted as study material; anything else is source text. */
+export function pastedLink(text: string): string | undefined {
+  const value = text.trim();
+  return value.length <= 4096 && /^https?:\/\/\S+$/i.test(value) ? value : undefined;
+}
 export function validateSourceUrl(value: unknown): string {
   if (typeof value !== 'string' || value.length > 4096 || /[\x00-\x20\x7f]/.test(value)) throw new Error('출처 URL이 잘못되었습니다.');
   let url: URL;

@@ -287,9 +287,6 @@ select { width: 100%; font-size: 13px; }
 .aloud-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
 .aloud-complete { margin-top: 20px; font-size: 12px; color: var(--moss); line-height: 1.8; }
 .aloud-complete button { margin-top: 12px; }
-.url-input-row { display: flex; align-items: stretch; gap: 8px; }
-.url-input-row input { min-width: 0; flex: 1; }
-.url-input-row button { white-space: nowrap; }
 .imported-source { color: var(--moss); font-size: 11px; overflow-wrap: anywhere; line-height: 1.8; margin-top: 13px; padding: 10px 12px; background: #eef1e5; }
 .pdf-reader { border-block: 1px solid var(--line); padding-block: 18px; margin-block: 18px 26px; }
 .pdf-toolbar, .pdf-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

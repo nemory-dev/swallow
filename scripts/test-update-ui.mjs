@@ -198,8 +198,8 @@ await withApp(true, async (app, page) => {
 });
 await withApp(true, async (app, page) => {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(root, 'tests/fixtures/pdf/diagram.pdf'));
-  await page.getByRole('button', { name: '파일 가져오기', exact: false }).click();
-  await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
+  await page.locator('.add-button').click();
+  await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
   await page.locator('.study-original').waitFor();
   await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await page.locator('.pdf-note > summary').click();

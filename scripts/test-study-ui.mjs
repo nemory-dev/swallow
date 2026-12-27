@@ -340,17 +340,22 @@ await usingApp(async page => {
   await page.getByRole('button', { name: '여기까지 읽기' }).click();
   await page.getByText('마지막 부분까지 읽었어요.').waitFor();
   await page.getByRole('button', { name: '다른 자료 열기' }).click();
-  const choices = page.locator('.import-choices button');
-  assert.equal(await choices.count(), 3);
-  await choices.nth(1).click();
-  assert.ok(await page.locator('.source-input').evaluate(el => el === document.activeElement));
-  await choices.nth(2).click();
-  assert.ok(await page.locator('.url-input-row input').evaluate(el => el === document.activeElement));
-  await choices.first().click();
-  await page.getByRole('dialog', { name: '파일 가져오기' }).waitFor();
+  const add = page.getByRole('dialog', { name: '학습 자료 추가', exact: true });
+  const input = add.locator('.source-input'), submit = add.locator('.dialog-footer .primary-button'), file = add.getByRole('button', { name: '파일 선택', exact: true });
+  await add.waitFor();
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  assert.equal(await submit.isDisabled(), true);
+  assert.equal(await add.getByLabel(/^제목/).isVisible(), false);
+  // A lone link is fetched on request; any other text is the source itself.
+  await input.fill(' https://example.com/learn ');
+  assert.equal(await submit.innerText(), '본문 가져오기');
+  assert.equal(await file.isDisabled(), true);
+  await input.fill('https://example.com/learn 를 읽고 정리한 글');
+  assert.equal(await submit.innerText(), '추가하고 공부하기');
+  await input.fill('');
+  assert.equal(await file.isEnabled(), true);
   await page.keyboard.press('Escape');
-  await page.locator('.import-choices').waitFor();
-  await page.keyboard.press('Escape');
+  await add.waitFor({ state: 'hidden' });
   assert.deepEqual((await offlineWorkspace(page)).notes, []);
 });
 

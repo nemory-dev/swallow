@@ -110,8 +110,8 @@ await usingApp(async ({ app, page }) => {
   assert.equal(workspace.notes[0].userAnswer, answer);
   for (const name of ['diagram.pdf', 'scan.pdf']) {
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(directory, name));
-    await page.getByRole('button', { name: /^파일 가져오기/ }).click();
-    await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
+    await page.locator('.add-button').click();
+    await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
     await page.getByRole('heading', { name: name.replace('.pdf', ''), exact: true }).waitFor();
     // Verify the diagram in free reading and the scan in the default reading view.
     if (name === 'diagram.pdf') await page.getByRole('button', { name: '길게 읽기', exact: true }).click();

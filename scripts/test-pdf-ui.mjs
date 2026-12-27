@@ -21,8 +21,7 @@ try {
   await page.getByRole('heading', { name: '한 문단부터 가볍게 읽어 보세요.' }).waitFor();
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(projectRoot, 'tests/fixtures/pdf/diagram.pdf'));
   await page.getByRole('button', { name: '내 자료 열기', exact: true }).click();
-  await page.getByRole('button', { name: /PDF·텍스트 파일 가져오기/ }).click();
-  await page.getByRole('dialog', { name: '파일 가져오기', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
+  await page.getByRole('dialog', { name: '학습 자료 추가', exact: true }).getByRole('button', { name: '파일 선택', exact: true }).click();
   await page.getByRole('button', { name: '길게 읽기', exact: true }).click();
   await page.locator('.pdf-page-preview img').waitFor({ timeout: 30000 });
   assert.match(await page.locator('.source-text').innerText(), /Water moves from reservoir A/);
