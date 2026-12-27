@@ -122,7 +122,7 @@
 .adjustable-workspace .study-pane:has(.pinned-actions) { padding-bottom:0; scroll-padding-bottom:64px; }
 .study-pane:has(.pinned-actions)::after { content:''; display:block; height:24px; }
 @media (max-height: 800px) {
-  .adjustable-workspace .study-pane { padding-block: 12px 22px; }
+  .adjustable-workspace .study-pane { --pane-top: 12px; --position-gap: 0px; padding-block: 12px 22px; }
   .study-pane .document-heading { margin-block: 6px; font-size: 22px; }
   .pdf-frame { height: max(240px, calc(100dvh - 425px)); }
   .study-pane .study-steps { padding-block: 5px; margin-block: 6px; }

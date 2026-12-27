@@ -117,6 +117,17 @@ export function conceptIndex(groups: ReadingConcept[], id: string) {
   return groups.findIndex(group => group.units.some(unit => unit.id === id));
 }
 
+/** The concept as shown, without labels that stand in for original page crops. */
+export function conceptText(doc: StudyDocument, group: ReadingConcept): string {
+  const start = group.start ?? group.units[0]!.start, end = group.end ?? group.units.at(-1)!.end;
+  const text = group.units.map((unit, index) => {
+    const segment = unitPage(doc, unit)?.segments?.find(s => s.end === unit.end);
+    if (segment?.region && !segment.table) return '';
+    return doc.source.slice(index ? unit.start : start, Math.min(end, unit.end));
+  }).join('');
+  return text.trim() ? text : doc.source.slice(start, end);
+}
+
 // Preserve row starts individually: repeated heading lines are still in the stored source.
 export function conceptBlocks(doc: StudyDocument, group: ReadingConcept, figures: PdfFigure[]) {
   const blocks: ConceptBlock[] = [];

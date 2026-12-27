@@ -3,7 +3,7 @@ import { BrowserSpeech } from './browser-speech.js';
 import { reviewLocator } from '../learning/review.js';
 import { getDocument, getUnit } from '../learning/document.js';
 import type { ImportedDocument, AppState, LibraryState, SwallowBridge, StudySession, StudyNote, StudyWorkspace } from '../shared/types.js';
-import { applySessionAction, createStudySession, createStudyNote, prepareStudyCompletion, withReviewQuestion, studyPassage, validateStudySession, validateStudyNote } from '../learning/session.js';
+import { applySessionAction, createStudySession, createStudyNote, prepareStudyCompletion, withReviewQuestion, studySpeechText, validateStudySession, validateStudyNote } from '../learning/session.js';
 import { termSearchUrl } from '../../electron/study-input.js';
 import type { LearningFolder, LibraryScope } from '../shared/types.js';
 import { folderNameKey, inScope, normalizeFolderName, validateFolderId, validateScope } from '../learning/folders.js';
@@ -287,7 +287,7 @@ export function createBrowserPreview(): SwallowBridge {
     async speakStudy(documentId, content, voiceId, rate) {
       const doc = getDocument(load().library, documentId), current = (await workspace(documentId)).session;
       if (!current || load().library.activeDocumentId !== documentId || !['source', 'explanation'].includes(content)) throw new Error('현재 공부 중인 자료를 선택하세요.');
-      const text = content === 'source' ? studyPassage(doc, current) : current.guide?.overview;
+      const text = content === 'source' ? studySpeechText(doc, current) : current.guide?.overview;
       if (!text) throw new Error('먼저 짧은 설명을 받아 주세요.');
       await speech.speak(text, voiceId, rate);
     },

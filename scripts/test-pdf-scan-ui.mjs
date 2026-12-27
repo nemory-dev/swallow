@@ -84,6 +84,55 @@ try {
   assert.equal(await article.getByRole('alert').count(), 0);
   await page.screenshot({ path: join(screenshots, 'concept.png') });
 
+  // Listening covers the whole concept shown, and its controls stay reachable while scrolling. No audio is played.
+  if (process.platform === 'darwin' && (await page.evaluate(() => window.swallow.getSpeechVoices())).length) {
+    await app.evaluate(() => {
+      const child = process.getBuiltinModule('child_process'), real = child.spawn;
+      globalThis.spokenText = []; globalThis.holdSpeech = true;
+      child.spawn = (command, args, options) => {
+        if (command !== '/usr/bin/say') return real(command, args, options);
+        const started = globalThis.holdSpeech ? real('/bin/sleep', ['60'], options) : real('/bin/cat', [], options);
+        const end = started.stdin.end.bind(started.stdin);
+        started.stdin.end = text => { globalThis.spokenText.push(text); return end(text); };
+        return started;
+      };
+      process.getBuiltinModule('module').syncBuiltinESMExports();
+    });
+    const listening = page.locator('.study-pane .study-position .listening').first();
+    const pause = listening.getByRole('button', { name: '일시정지', exact: true });
+    await listening.getByRole('button', { name: '원문 듣기', exact: true }).click(); await pause.waitFor();
+    const reader = page.locator('.study-pane');
+    await reader.evaluate(el => { el.scrollTop = 1500; });
+    assert.ok(await reader.evaluate(el => el.scrollTop) > 1000);
+    const inside = async target => { const [box, view] = [await target.boundingBox(), await reader.boundingBox()]; return box.y >= view.y && box.y + box.height <= view.y + view.height; };
+    assert.ok(await inside(pause), '스크롤해도 일시정지가 보입니다.');
+    // Selecting text while listening must not cover either control.
+    const visible = await page.locator('.concept-paragraph').evaluateAll(all => all.findIndex(el => el.getBoundingClientRect().top > 300));
+    await page.locator('.concept-paragraph').nth(visible).evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(range); el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
+    const askSelected = page.locator('.source-selection-action button').first(); await askSelected.waitFor();
+    await page.screenshot({ path: join(screenshots, 'listening.png') });
+    // The pinned row, with its 8px backing, sits flush with the pane, also with the tighter padding of a short window.
+    for (const height of [720, 1000]) {
+      await page.setViewportSize({ width: 1440, height });
+      const [row, view] = [await page.locator('.study-position').first().boundingBox(), await reader.boundingBox()];
+      assert.ok(Math.abs(row.y - view.y - 8) < 1.5, `고정된 줄의 위치 ${height}: ${row.y - view.y}`);
+    }
+    const [controls, action] = [await page.locator('.study-position').first().boundingBox(), await askSelected.boundingBox()];
+    assert.ok(action.y >= controls.y + controls.height + 7, '선택 질문 버튼이 듣기 버튼을 가리지 않습니다.');
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await listening.getByRole('button', { name: '듣기 중지', exact: true }).click();
+    await app.evaluate(() => { globalThis.holdSpeech = false; globalThis.spokenText = []; });
+    await listening.getByRole('button', { name: '원문 듣기', exact: true }).click();
+    await page.waitForFunction(async () => (await window.swallow.getSpeechState()).status === 'idle', undefined, { polling: 500, timeout: 60000 });
+    assert.equal((await page.evaluate(() => window.swallow.getSpeechState())).error, null);
+    const squeeze = text => text.replace(/\s+/g, '');
+    const spoken = squeeze((await app.evaluate(() => globalThis.spokenText)).join(''));
+    const shown = (await page.locator('.concept-paragraph').allInnerTexts()).map(squeeze);
+    assert.ok(shown.length > 3, String(shown.length)); console.log('개념 듣기: 문단 ' + shown.length + '개, ' + shown.join('').length + '자');
+    for (const paragraph of shown) assert.ok(spoken.includes(paragraph), '화면의 문단을 모두 읽습니다: ' + paragraph.slice(0, 40));
+    await reader.evaluate(el => { el.scrollTop = 0; });
+  }
+
   const scope = page.locator('.concept-tools select'), panel = page.locator('.source-questions');
   const choose = async kind => { const value = await scope.locator('option').evaluateAll((all, kind) => all.find(o => o.value.startsWith(kind))?.value, kind); assert.ok(value, kind); await scope.selectOption(value); await page.locator('.concept-tools').getByRole('button', { name: '이 부분에 질문', exact: true }).click(); };
   const question = page.getByRole('textbox', { name: '선택한 내용에 대한 질문', exact: true }), send = panel.getByRole('button', { name: '질문 보내기', exact: true });

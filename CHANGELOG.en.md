@@ -2,6 +2,15 @@
 
 [한국어](CHANGELOG.md) · English · [Documentation](docs/en/index.md)
 
+## Unreleased
+
+### Listening
+
+- **Listen to source** moved from the side panel to the reading position above the text. It stays available when a narrow window closes the panel, and pause, resume and stop appear in the same place. While playing, it remains at the top as you scroll.
+- **Listen to explanation** sits next to the AI explanation. Voice and speed stay in the side panel under **Voice and speed settings**.
+- When reading a PDF by concept, listening covers the whole concept shown instead of one part of it. Regions of scans shown as original images are skipped.
+- Removed the empty Read aloud menu from the answer step.
+
 ## 0.1.5-beta.1 — 2026-12-27
 
 Published first for Mac Apple Silicon; Windows x64 will follow after a check on a real PC. This beta updates reading, review and PDF features. **The learning database format changes**, so quit the old app and back up the entire data folder before updating manually. See each release’s VERIFICATION report for what was tested.

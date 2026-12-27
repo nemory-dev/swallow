@@ -3,7 +3,7 @@ import type { EvidenceReference, LearningAttempt, SessionAction, StudyAnswerFeed
 import { getUnit } from './document.js';
 import { requireText, validateFeedback, validateGuide } from './guide.js';
 import { MAX_SOURCE_SELECTION, validateSourceSelection } from './source-question.js';
-import { readingConcepts, conceptIndex } from './pdf-concepts.js';
+import { readingConcepts, conceptIndex, conceptText } from './pdf-concepts.js';
 import { MAX_PDF_PAGES, unitPage } from './pdf.js';
 import { readingPassages, validateSourceUrl } from './reading.js';
 import { validateAIResultIdentity, validateResponseLanguage } from '../shared/ai-identity.js';
@@ -154,6 +154,12 @@ export function studyPassage(doc: StudyDocument, session: Pick<StudySession, 'do
   const passage = readingPassages(unit.text, doc.passageVersion ?? 1)[session.passageIndex];
   if (passage === undefined) throw new Error('읽기 구간이 원문 범위를 벗어났습니다.');
   return passage;
+}
+/** Listening covers what the reading screen shows: the whole concept, or the current passage. */
+export function studySpeechText(doc: StudyDocument, session: Pick<StudySession, 'documentId' | 'unitId' | 'passageIndex'>): string {
+  const passage = studyPassage(doc, session);
+  const concepts = readingConcepts(doc), concept = concepts[conceptIndex(concepts, session.unitId)];
+  return concept ? conceptText(doc, concept) : passage;
 }
 export function validateStudySession(value: unknown, doc: StudyDocument, expectedSourceHash?: string): StudySession {
   const raw = object(value), source = reference(raw);

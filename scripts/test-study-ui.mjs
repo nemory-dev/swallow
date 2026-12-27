@@ -144,16 +144,46 @@ await usingApp(async page => {
   assert.equal(first.session.passageIndex, 0); assert.equal(first.notes.length, 0);
   await expandDetails(page.locator('.study-original'));
   assert.ok((await page.locator('.study-source').innerText()).trim());
-  await expandDetails(page.locator('.study-listening'));
+  const listening = page.locator('.study-pane .study-position .listening');
   const voices = await page.evaluate(() => window.swallow.getSpeechVoices());
+  // Listening must stay reachable when a narrow window closes the side panel.
+  for (const width of [1100, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    if (!voices.length) { await listening.getByRole('button', { name: '음성 없음', exact: true }).waitFor(); continue; }
+    const listen = listening.getByRole('button', { name: '원문 듣기', exact: true });
+    await listen.waitFor();
+    assert.ok(await listen.isEnabled());
+    const [button, position] = [await listen.boundingBox(), await page.locator('.study-pane .study-location').boundingBox()];
+    assert.ok(Math.abs(button.y + button.height / 2 - position.y - position.height / 2) < 8, '듣기 버튼은 읽는 위치와 같은 줄에 있습니다.');
+  }
+  await expandDetails(page.locator('.study-listening'));
+  assert.equal(await page.locator('.study-listening').getByRole('combobox').count(), 2);
+  assert.equal(await page.locator('.auxiliary-pane').getByRole('button', { name: '원문 듣기', exact: true }).count(), 0);
   if (voices.length) {
-    await page.getByRole('button', { name: '원문 듣기', exact: true }).click();
+    const sourceTop = () => page.locator('.study-original').evaluate(el => el.getBoundingClientRect().top);
+    const before = await sourceTop();
+    await listening.getByRole('button', { name: '원문 듣기', exact: true }).click();
     await page.waitForFunction(async () => { const state = await window.swallow.getSpeechState(); return state.status === 'speaking' || !!state.error; });
     const spoken = await page.evaluate(() => window.swallow.getSpeechState());
     if (spoken.status === 'speaking') {
-      await page.getByRole('button', { name: '듣기 중지', exact: true }).click();
+      await listening.getByRole('button', { name: '일시정지', exact: true }).waitFor();
+      assert.ok(Math.abs(await sourceTop() - before) < 1, '재생을 시작해도 본문이 움직이지 않습니다.');
+      await listening.getByRole('button', { name: '일시정지', exact: true }).click();
+      await listening.getByRole('button', { name: '이어서 듣기', exact: true }).click();
+      await listening.getByRole('button', { name: '일시정지', exact: true }).waitFor();
+      await listening.getByRole('button', { name: '듣기 중지', exact: true }).click();
+      await listening.getByRole('button', { name: '원문 듣기', exact: true }).waitFor();
       assert.equal((await page.evaluate(() => window.swallow.getSpeechState())).status, 'idle');
-      speechResult = '설치된 음성으로 원문 듣기·듣기 중지 통과';
+      // Moving to the answer step ends playback and leaves no listening controls.
+      await listening.getByRole('button', { name: '원문 듣기', exact: true }).click();
+      await listening.getByRole('button', { name: '일시정지', exact: true }).waitFor();
+      await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();
+      await page.getByRole('textbox', { name: '내 답변', exact: true }).waitFor();
+      await page.waitForFunction(async () => (await window.swallow.getSpeechState()).status === 'idle');
+      assert.equal(await page.locator('.listening, .study-listening').count(), 0);
+      await page.getByRole('button', { name: '읽기로 돌아가기', exact: true }).click();
+      await listening.getByRole('button', { name: '원문 듣기', exact: true }).waitFor();
+      speechResult = '본문에서 원문 듣기·일시정지·이어서 듣기·중지, 답하기 이동 시 자동 중지 통과';
     } else {
       speechResult = '설치된 음성의 오디오 출력 불가로 재생 검증 생략: ' + spoken.error;
       await page.evaluate(() => window.swallow.controlSpeech('stop'));
@@ -256,6 +286,20 @@ await usingApp(async page => {
   await page.locator('.study-explanation').waitFor();
   assert.equal(location((await workspace(page)).session), savedLocation);
   assert.match(await page.locator('.study-explanation').innerText(), /테스트 설명: 작은 단위의 핵심/);
+  if ((await page.evaluate(() => window.swallow.getSpeechVoices())).length) {
+    const explanation = page.locator('.study-explanation .listening'), source = page.locator('.study-mode-content > .study-position .listening');
+    await explanation.getByRole('button', { name: '설명 듣기', exact: true }).click();
+    await page.waitForFunction(async () => { const state = await window.swallow.getSpeechState(); return state.status === 'speaking' || !!state.error; });
+    if ((await page.evaluate(() => window.swallow.getSpeechState())).status === 'speaking') {
+      // Only the text being read shows playback controls, and the other one can take over.
+      await explanation.getByRole('button', { name: '일시정지', exact: true }).waitFor();
+      await source.getByRole('button', { name: '원문 듣기', exact: true }).click();
+      await source.getByRole('button', { name: '일시정지', exact: true }).waitFor();
+      await explanation.getByRole('button', { name: '설명 듣기', exact: true }).waitFor();
+    }
+    await page.evaluate(() => window.swallow.controlSpeech('stop'));
+    await source.getByRole('button', { name: '원문 듣기', exact: true }).waitFor();
+  }
   assert.ok((await page.locator('.study-explanation blockquote').innerText()).includes(syntheticQuote));
   await screenshot(page, 'resumed-explanation');
   await page.getByRole('button', { name: '내 말로 답하기', exact: true }).click();

@@ -10,7 +10,7 @@ import { useLanguage } from './LanguageContext.js';
 import type { LibraryScope } from '../shared/types.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, EvidenceReference, ExplanationStyle, SpeechState, SpeechVoice, StudyAnswerFeedback, StudyDocument, StudyNote, StudySession, StudyWorkspace, SwallowBridge, TermNote, UnfinishedStudy } from '../shared/types.js';
-import { readingLocation, studyPassage, studyQuestion, unfinishedStudies } from '../learning/session.js';
+import { readingLocation, studyPassage, studyQuestion, studySpeechText, unfinishedStudies } from '../learning/session.js';
 import { readingPassages } from '../learning/reading.js';
 import { explanationProvider, pdfAIBlocked } from '../shared/ai.js';
 import { preferredVoice } from '../learning/speech.js';
@@ -18,6 +18,7 @@ import { unitPage } from '../learning/pdf.js';
 import { PdfPassageSource, PdfReader } from './PdfReader.js';
 import { TermLookup } from './TermLookup.js';
 import { SourceExcerpt } from './SourceExcerpt.js';
+import { StudyListening } from './StudyListening.js';
 import { SourceTranslationPanel } from './SourceTranslationPanel.js';
 import type { TranslationControls } from './TranslationStatus.js';
 import { useUpdatePreparation } from './update-preparation.js';
@@ -158,10 +159,11 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   const busyCallback = useRef(onBusyChange); busyCallback.current = onBusyChange;
   const [drafts, setDrafts] = useState(loadDrafts);
   const draftsRef = useRef(drafts); draftsRef.current = drafts;
-  const [voices, setVoices] = useState<SpeechVoice[]>([]);
+  const [voices, setVoices] = useState<SpeechVoice[]>();
   const [voiceId, setVoiceId] = useState('');
   const [rate, setRate] = useState(1);
   const [speech, setSpeech] = useState<SpeechState>({ status: 'idle', error: null });
+  const [listening, setListening] = useState<'source' | 'explanation'>('source');
   const [retry, setRetry] = useState(0);
   const disabled = pending || working || !!state.busy || loading;
   const navigatingDuringTranslation = state.busy?.kind === 'translation' && state.busy.translationScope === 'document' && state.busy.documentId === doc.id;
@@ -245,7 +247,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
   }, [bridge, doc.id, doc.sample, retry, pageInfo?.note]);
   useEffect(() => {
     let current = true;
-    void bridge.getSpeechVoices().then(value => { if (current) setVoices(value); }).catch(cause => { if (current) setError(errorText(cause)); });
+    void bridge.getSpeechVoices().then(value => { if (current) setVoices(value); }).catch(cause => { if (current) { setVoices([]); setError(errorText(cause)); } });
     void bridge.getSpeechState().then(value => { if (current) setSpeech(value); }).catch(cause => { if (current) setError(errorText(cause)); });
     const unsubscribe = bridge.onSpeechState(setSpeech);
     return () => { current = false; unsubscribe(); };
@@ -361,7 +363,18 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
       </li>;
     })}</ul>
   </details>;
-  const voiceFor = (text: string) => voiceId || preferredVoice(voices, /[가-힣]/.test(text) ? 'ko' : 'en')?.id || voices[0]?.id || '';
+  const voiceFor = (text: string) => voiceId || preferredVoice(voices ?? [], /[가-힣]/.test(text) ? 'ko' : 'en')?.id || voices?.[0]?.id || '';
+  const listenTo = (content: 'source' | 'explanation') => <StudyListening
+    label={t(content === 'source' ? 'speech.source' : 'speech.explanation')}
+    playing={listening === content} status={speech.status} hasVoice={voices && voices.length > 0}
+    disabled={disabled} controlDisabled={speechControlDisabled}
+    control={command => { void controlSpeech(command); }}
+    listen={() => {
+      if (!session) return;
+      setListening(content);
+      const text = content === 'source' ? studySpeechText(doc, session) : session.guide?.overview ?? '';
+      run(() => bridge.speakStudy(doc.id, content, voiceFor(text), rate));
+    }} />;
   const retryAttempt = session?.relearning?.at(-1);
 
   const schedules = new Map(state.dueReviews?.map(item => [item.noteId, item.reviewAt]));
@@ -468,6 +481,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
         {schedule(saved.note)}
       </div>}
       {session.step !== 'explain' && <ol className="study-steps" aria-label={t('study.steps')}>{(['explain', 'check', 'done'] as const).map((step, index) => <li key={step} aria-current={(session.step === 'note' ? 'check' : session.step) === step ? 'step' : undefined}><span>{index + 1}</span>{t(stepKeys[step])}</li>)}</ol>}
+      <div className="study-position">
       {session.step === 'explain' && concept ?
         <div className="pdf-position">
           <span>{conceptPosition}</span>
@@ -481,6 +495,8 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
         page && t('pdf.page', { page }),
         !pageInfo?.segments && t('study.partPosition', { index: session.passageIndex + 1, total: passages.length }),
       ].filter(Boolean).join(' · ')}</p>}
+      {session.step === 'explain' && listenTo('source')}
+      </div>
 
       {session.step === 'explain' ? <section className="study-turn">
         {studySource}
@@ -526,7 +542,7 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
             <button className="secondary-button" disabled={disabled} onClick={() => explain('example')}>{t('study.example')}</button>
           </div>
         </>}
-        {showExplanation && session.guide && <div className="study-explanation"><h3>{t('study.aiExplanation')}</h3><p className="small-copy">{t('model.explanation')} · {state.models.find(model => model.slug === session.guideModel)?.displayName ?? session.guideModel ?? t('common.unknown')}</p><p lang={session.guide?.identity?.responseLanguage ?? session.responseLanguage ?? 'ko'}>{session.guide.overview}</p>{session.guide.keyPoints.map((point, index) => <div key={index}><strong>{point.title}</strong><p lang={session.guide?.identity?.responseLanguage ?? session.responseLanguage ?? 'ko'}>{point.explanation}</p>{point.quote && <blockquote lang="">{point.quote}</blockquote>}</div>)}<p className="small-copy">{t('study.checkAi')}</p></div>}
+        {showExplanation && session.guide && <div className="study-explanation"><div className="study-position"><h3>{t('study.aiExplanation')}</h3>{listenTo('explanation')}</div><p className="small-copy">{t('model.explanation')} · {state.models.find(model => model.slug === session.guideModel)?.displayName ?? session.guideModel ?? t('common.unknown')}</p><p lang={session.guide?.identity?.responseLanguage ?? session.responseLanguage ?? 'ko'}>{session.guide.overview}</p>{session.guide.keyPoints.map((point, index) => <div key={index}><strong>{point.title}</strong><p lang={session.guide?.identity?.responseLanguage ?? session.responseLanguage ?? 'ko'}>{point.explanation}</p>{point.quote && <blockquote lang="">{point.quote}</blockquote>}</div>)}<p className="small-copy">{t('study.checkAi')}</p></div>}
       </section> : session.step === 'check' ? <section className="study-turn">
         <h3 className="study-question" lang={session.responseLanguage ?? 'ko'}>{studyQuestion(session)}</h3>
         <p>{t('study.answerHelp')}</p>
@@ -612,7 +628,20 @@ export function StudyFlow({ resumeReading, onImport, bridge, doc, state, transla
     </div>
   </main><AuxiliaryPanel>
     <div hidden={mode !== 'translate'}><SourceTranslationPanel bridge={bridge} state={state} doc={doc} unitId={translationUnit.id} passageIndex={session && unit ? session.passageIndex : undefined} translation={translation} disabled={pending || working || loading} /></div>
-    <div hidden={mode !== 'study'}><details className="study-listening"><summary>{t('speech.tools')}</summary>{session?.step === 'explain' && <section className="study-speech" aria-label={t('speech.region')}><div className="study-actions"><button className="secondary-button" disabled={disabled || voices.length === 0 || speech.status !== 'idle'} onClick={() => run(() => bridge.speakStudy(doc.id, 'source', voiceFor(passage), rate))}>{t('speech.source')}</button><button className="secondary-button" disabled={disabled || voices.length === 0 || !session.guide || speech.status !== 'idle'} onClick={() => run(() => bridge.speakStudy(doc.id, 'explanation', voiceFor(session.guide?.overview ?? ''), rate))}>{t('speech.explanation')}</button>{speech.status === 'speaking' && <button className="text-button" disabled={speechControlDisabled} onClick={() => { void controlSpeech('pause'); }}>{t('speech.pause')}</button>}{speech.status === 'paused' && <button className="text-button" disabled={speechControlDisabled} onClick={() => { void controlSpeech('resume'); }}>{t('speech.resumeListening')}</button>}{speech.status !== 'idle' && <button className="text-button" disabled={speechControlDisabled} onClick={() => { void controlSpeech('stop'); }}>{t('speech.stopListening')}</button>}</div><p className="small-copy">{speech.status === 'speaking' ? t('speech.speaking') : speech.status === 'paused' ? t('speech.paused') : voices.length === 0 ? t('speech.noLocalVoice') : t('speech.deviceHelp', { voice: voices.find(voice => voice.id === voiceFor(session.guide?.overview ?? passage))?.name ?? t('speech.checkVoice') })}</p><details><summary>{t('speech.settings')}</summary><div className="voice-settings"><label>{t('speech.voiceLabel')}<select value={voiceId} disabled={disabled || speech.status !== 'idle'} onChange={event => setVoiceId(event.target.value)}><option value="">{t('speech.autoVoice')}</option>{voices.map(voice => <option key={voice.id} value={voice.id}>{voice.name} · {voice.lang}</option>)}</select></label><label>{t('speech.rate')}<select value={rate} disabled={disabled || speech.status !== 'idle'} onChange={event => setRate(Number(event.target.value))}>{[0.75, 1, 1.25, 1.5].map(value => <option key={value} value={value}>{formatNumber(value)}{t('speech.speedSuffix')}</option>)}</select></label></div></details></section>}</details><details className="study-activity">
+    <div hidden={mode !== 'study'}>{session?.step === 'explain' && <details className="study-listening"><summary>{t('speech.settings')}</summary>
+      <div className="voice-settings">
+        <label>{t('speech.voiceLabel')}<select value={voiceId} disabled={disabled || speech.status !== 'idle'} onChange={event => setVoiceId(event.target.value)}>
+          <option value="">{t('speech.autoVoice')}</option>
+          {voices?.map(voice => <option key={voice.id} value={voice.id}>{voice.name} · {voice.lang}</option>)}
+        </select></label>
+        <label>{t('speech.rate')}<select value={rate} disabled={disabled || speech.status !== 'idle'} onChange={event => setRate(Number(event.target.value))}>
+          {[0.75, 1, 1.25, 1.5].map(value => <option key={value} value={value}>{formatNumber(value)}{t('speech.speedSuffix')}</option>)}
+        </select></label>
+      </div>
+      {voices && <p className="small-copy">{voices.length === 0 ? t('speech.noLocalVoice')
+        : t('speech.deviceHelp', { voice: voices.find(voice => voice.id === voiceFor(passage))?.name ?? t('speech.checkVoice') })}</p>}
+    </details>}
+    <details className="study-activity">
       <summary>{t('read.history')}</summary>
       <ul>
         <li>{t('read.marked', { count: doc.readUnitIds.length })}</li>

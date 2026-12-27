@@ -351,12 +351,7 @@ select { width: 100%; font-size: 13px; }
 .study-answer { min-height: 130px; width: 100%; font-size: 15px; }
 .study-question { font-size: 17px; }
 .study-origin { font-size: 12px; color: var(--moss); }
-.study-speech, .term-lookup, .study-notes { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
-.study-speech { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 0; margin-bottom: 16px; padding-top: 0; border-top: 0; }
-.study-speech .study-actions { width: 100%; margin: 0 0 4px; }
-.study-speech > .small-copy { margin: 0; }
-.study-speech > details { font-size: 11px; }
-.study-speech summary { font-size: 11px; padding-block: 4px; }
+.term-lookup, .study-notes { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
 .study-pane > .learning-goal { margin-top: 6px; }
 .study-pane > .learning-goal span { display: inline; margin-right: 8px; }
 .study-original { margin-top: 12px; }
@@ -420,4 +415,12 @@ select { width: 100%; font-size: 13px; }
 .shared-source-preview summary { cursor: pointer; font-size: 13px; }
 
 .study-listening { margin-bottom: 18px; }
-.study-listening .study-speech { padding-top: 12px; }
+.study-listening .voice-settings { margin-top: 12px; }
+.study-position { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: var(--position-gap, 8px); }
+.study-position > :first-child { flex: 1; min-width: 0; margin-block: 0; }
+/* Pausing must stay possible while scrolling along with a long passage. The backing is drawn outside the layout, so starting playback does not move the text. */
+.study-mode-content > .study-position:has(.is-playing) { position: sticky; top: calc(8px - var(--pane-top, 24px)); z-index: 2; }
+.study-mode-content > .study-position:has(.is-playing)::before { content: ''; position: absolute; inset: -8px 0; z-index: -1; background: var(--paper); box-shadow: 0 1px var(--line); }
+.study-mode-content:has(> .study-position .is-playing) .source-selection-action { top: 36px; }
+.listening { display: flex; align-items: center; flex: none; gap: 14px; }
+.listening .text-button { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding-block: 0; white-space: nowrap; }
