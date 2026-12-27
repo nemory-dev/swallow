@@ -23,8 +23,10 @@ There is no public installer yet. The changes below apply only when running curr
 
 ### Scanned books and figure questions
 
-- PDF limits are now 256 MB and 600 pages per file. Scans longer than 30 pages show page progress; choose the same file again after a cancellation or interruption to resume from the pages already read.
+- PDF limits are now 256 MB and 600 pages per file.
+- **macOS only:** scans longer than 30 pages show page progress; choose the same file again after a cancellation or interruption to resume from the pages already read.
 - These scans are read concept by concept, with figures, tables, formulas and code shown as original crops. Unreadable table cells appear as `?`. Text recognition can be wrong, so compare with the original.
+- On Windows, long scans are still processed in one pass and the import fails after 120 seconds. Split the file before importing.
 - Asking about a PDF figure also sends that crop to local Ollama. If the model cannot read images, Swallow answers from text only and says so. ChatGPT receives the crop only when you approve it for that question. Image support depends on the selected model.
 
 ### Storage change and update caution
