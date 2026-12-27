@@ -120,6 +120,114 @@ describe('스캔 쪽을 본문과 원본 영역으로 나눈다', () => {
   });
 });
 
+describe('그림 옆으로 흐르는 본문', () => {
+  // Body lines run from .12 to .82 with a .034 pitch, as on a real book page. The drawing fills the gaps between lines.
+  const at = (text: string, row: number, x = .12, right = .82) => line(text, .1 + row * .034, { x, w: right - x, h: .022 });
+  const drawn = (lines: ReturnType<typeof line>[], from: number, to: number) => ({ ...page(lines),
+    ink: Array.from({ length: 800 }, (_, i) => lines.some(l => i / 800 >= l.y && i / 800 <= l.y + l.h) || (i / 800 >= from && i / 800 <= to) ? 60 : 0) });
+  const blocksOf = (pages: ScanPage[]) => { const doc = book(pages); return { doc, blocks: readingConcepts(doc).flatMap(group => conceptBlocks(doc, group, scanFigures(doc))) }; };
+  const intro = [at('배를 움직이려면 여러 조건이 필요합니다. 바람만 세게 분다고 해서 배가', 0),
+    at('곧바로 앞으로 나아가지는 않습니다. 흔히 돛의 크기를 먼저 떠올리지만 실', 1)];
+  const beside = [at('제로는 돛만으로 항해하지 않습니', 2, .37), line('다.', .1 + 3 * .034, { x: .40, w: .16, h: .022 }),
+    at('선장과 선원과 지도가 서로 힘을', 4, .45), at('모아야 먼 바다까지 갈 수 있죠.', 5, .46), at('폭풍이 올 때는 모든 사람이 함께', 6, .46)];
+  const labels = [line('선장', .1 + 4 * .034, { x: .18, w: .08, h: .03 }), line('지도', .1 + 6 * .034, { x: .13, w: .08, h: .019 })];
+  const next = page([line('움직여야 하죠. 지금까지의 항해가 성공한 것은 이런 준비가 있었기 때문입니다.', .1, { x: .12, w: .7, h: .022 })]);
+
+  it('오른쪽 글을 본문으로 잇고 그림은 글이 없는 쪽만 자른다', () => {
+    const { doc, blocks } = blocksOf([drawn([...intro, ...beside, ...labels], .17, .32)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure']);
+    expect(blocks[0]).toMatchObject({ text: expect.stringMatching(/먼저 떠올리지만 실 ?제로는 돛만으로 항해하지 않습니 ?다\.$/) });
+    expect(blocks[1]).toMatchObject({ text: '선장과 선원과 지도가 서로 힘을 모아야 먼 바다까지 갈 수 있죠. 폭풍이 올 때는 모든 사람이 함께' });
+    expect(doc.source).not.toMatch(/선장\n|지도\n/);
+    const [x, y, w, h] = scanFigures(doc)[0]!.box;
+    expect(x).toBe(0); expect(w).toBeGreaterThan(.26); expect(w).toBeLessThan(.47);
+    expect(y).toBeLessThan(.18); expect(y + h).toBeGreaterThan(.32);
+  });
+  it('쪽을 넘어가는 문장은 옆 글의 마지막 줄에 이어지고 그림은 그 뒤에 온다', () => {
+    const { blocks } = blocksOf([drawn([...intro, ...beside, ...labels], .17, .32), next]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'text', 'figure']);
+    expect(blocks[1]).toMatchObject({ text: expect.stringMatching(/모든 사람이 함께$/) });
+    expect(blocks[2]).toMatchObject({ text: expect.stringMatching(/^움직여야 하죠/) });
+  });
+  it('왼쪽 글과 오른쪽 그림도 나누고 아래에서 이어지는 문장을 끊지 않는다', () => {
+    const left = [at('이런 이유로 많은 항구에서는 새로 온', 2, .12, .55), at('선원에게 지도 읽는 법부터 가르치', 3, .12, .53), at('고 있습니다. 처음에는 어렵지만 몇', 4, .12, .50)];
+    const { doc, blocks } = blocksOf([drawn([...intro, ...left, line('나침반', .1 + 3 * .034, { x: .66, w: .12, h: .025 }),
+      at('달만 지나면 누구나 바람의 방향과 별자리를 보고 스스로 길을 찾게 됩니다.', 5)], .17, .26)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'figure']);
+    expect(blocks[0]).toMatchObject({ text: expect.stringMatching(/어렵지만 몇 달만 지나면/) });
+    const [x, , w] = scanFigures(doc)[0]!.box;
+    expect(x).toBeGreaterThan(.45); expect(x).toBeLessThan(.66); expect(x + w).toBeCloseTo(1);
+  });
+  it('왼쪽 글에서 문단이 짧게 끝나도 그림 아래까지 이어서 나눈다', () => {
+    const left = [at('이런 이유로 많은 항구에서는 새로 온', 2, .12, .55), at('선원에게 지도 읽는 법부터 가르치', 3, .12, .53), at('고 있습니다.', 4, .12, .20),
+      at('오래전 한 항해사는 별의 높이만', 5, .145, .50), at('보고도 배의 위치를 알아냈다고', 6, .12, .50)];
+    const { doc, blocks } = blocksOf([drawn([...intro, ...left], .17, .32)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure']);
+    expect(blocks[1]).toMatchObject({ text: '오래전 한 항해사는 별의 높이만 보고도 배의 위치를 알아냈다고' });
+    const [x, y, , h] = scanFigures(doc)[0]!.box;
+    expect(y + h).toBeGreaterThan(.32); expect(x).toBeGreaterThan(.45);
+  });
+  it('이름표가 없는 옆 그림도 잃지 않는다', () => {
+    const { blocks } = blocksOf([drawn([...intro, ...beside], .17, .32)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure']);
+  });
+  it('그림이 없으면 옆 글만 남기고 빈 그림을 만들지 않는다', () => {
+    const { blocks } = blocksOf([drawn([...intro, ...beside], 0, 0)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text']);
+  });
+  it('줄 하나가 기울어 높게 읽혀도 옆 글을 끊지 않는다', () => {
+    const tilted = beside.map((l, i) => i === 2 ? { ...l, y: l.y - .009, h: .033 } : l);
+    const { blocks } = blocksOf([drawn([...intro, ...tilted, ...labels], .17, .32)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure']);
+    expect(blocks[1]).toMatchObject({ text: expect.stringMatching(/^선장과 선원과/) });
+  });
+  it('본문 끝에 가까이 붙은 그림 속 단어는 본문에 섞지 않는다', () => {
+    const left = [at('이런 이유로 많은 항구에서는 새로 온', 2, .12, .508), at('선원에게 지도 읽는 법부터 가르치', 3, .12, .508), at('고 있으며 처음에는 어렵지만 모두', 4, .12, .508)];
+    const { doc, blocks } = blocksOf([drawn([...intro, ...left, line('나침반', .1 + 3 * .034, { x: .529, w: .06, h: .016 })], .17, .26)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'figure']);
+    expect(doc.source).not.toContain('나침반');
+  });
+  it('옆 글 아래 목록까지 이어지는 그림은 둘로 자르지 않는다', () => {
+    const left = [at('하지만 이 항해 방식은 앞서 본 것과', 2, .12, .5), at('달리 다음에 닿을 항구가 어디일지', 3, .12, .5), at('짐작하도록 가르치죠.', 4, .12, .4)];
+    const list = [5.6, 6.6, 7.6].flatMap(row => [line('• 다음 항구는', .1 + row * .034, { x: .14, w: .2, h: .019 }), line('나침반', .1 + row * .034, { x: .66, w: .07, h: .016 })]);
+    const { doc, blocks } = blocksOf([drawn([...intro, ...left, ...list, at('목록을 지나 다시 시작하는 본문은 한 줄을 넉넉하게 채우며 이어집니다.', 10)], .17, .39)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'figure', 'text']);
+    const [x, y, w, h] = scanFigures(doc)[0]!.box;
+    expect([x, w]).toEqual([0, 1]); expect(y).toBeLessThan(.18); expect(y + h).toBeGreaterThan(.38);
+  });
+  it('쪽 맨 위에서 시작해 짧은 줄로 끝나는 옆 글도 본문으로 남긴다', () => {
+    const top = page([line('바람이 약한 날에는 노를 저어야 했습니다. 그러니 항해는 늘 많은 사람이 힘을', .8, { x: .12, w: .7, h: .022 })]);
+    const column = [at('모으는 일이 됩니다. 오래된 기록', 0, .5), at('에는 노를 젓는 사람의 이름까지', 1, .5), at('적혀 있고 그 순서가 곧 배 안의', 2, .5), at('질서를 보여 주기도 했다고 전해', 3, .5),
+      line('졌을 겁니다.', .1 + 4 * .034, { x: .12, w: .15, h: .022 })];
+    const { blocks } = blocksOf([top, drawn([...column, line('노', .15, { x: .2, w: .05, h: .02 }), at('새로운 문단은 들여 쓴 자리에서 시작하고 한 줄을 넉넉하게 채우며 이어', 6, .143), at('지고 다음 줄은 다시 바깥 여백에 맞춰 시작하는 평범한 본문입니다.', 7)], .1, .22)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure', 'text']);
+    expect(blocks[1]).toMatchObject({ text: expect.stringMatching(/^모으는 일이.*전해 ?졌을 겁니다\.$/) });
+  });
+  it('들여 쓴 새 문단은 앞 쪽 문장에 이어 붙이지 않는다', () => {
+    const before = page([line('바람이 약한 날에는 노를 저어야 했습니다. 그러니 항해는 늘 많은 사람이 힘을', .8, { x: .12, w: .7, h: .022 })]);
+    const rest = (x: number) => drawn([line('노', .2, { x: .3, w: .05, h: .02 }), at('모으는 일이 되었고 그 기록은 지금도 여러 항구에 남아 전해지고 있으며', 8, x), at('많은 사람이 그 기록을 읽으려고 해마다 먼 항구까지 찾아가곤 합니다.', 9)], .12, .3);
+    expect(blocksOf([before, rest(.12)]).blocks.map(b => b.kind)).toEqual(['text', 'text', 'figure']);
+    expect(blocksOf([before, rest(.143)]).blocks.map(b => b.kind)).toEqual(['text', 'figure', 'text']);
+  });
+  it('그림 없이 왼쪽에 놓인 짧은 목록은 한 문단으로 합치지 않는다', () => {
+    const list = ['1. 돛을 먼저 올립니다.', '2. 바람의 방향을 살펴봅니다.', '3. 닻을 천천히 거둡니다.', '4. 항구를 조용히 떠납니다.'].map((text, i) => at(text, 2 + i, .145, .4));
+    const { blocks } = blocksOf([drawn([intro[0]!, at('곧바로 앞으로 나아가지는 않습니다. 출항하기 전에 다음 순서를 지킵니다.', 1), ...list], 0, 0)]);
+    expect(blocks.filter(b => b.kind === 'text').map(b => b.text).slice(-4)).toEqual(list.map(l => l.text));
+  });
+  it('코드 옆에 줄 맞춘 주석은 본문으로 빼지 않는다', () => {
+    const rows = ['처음부터 끝까지 얻기', '처음부터 셋째까지 얻기', '마지막 하나를 빼고 얻기', '마지막 둘을 빼고 얻기'].flatMap((text, i) =>
+      [line('>>> a[' + i + ':]', .1 + (2 + i) * .034, { x: .14, w: .15, h: .022 }), at('# ' + text, 2 + i, .4)]);
+    const { blocks } = blocksOf([drawn([...intro, ...rows], 0, 0)]);
+    expect(blocks[0]).toMatchObject({ kind: 'text', text: expect.not.stringContaining('#') }); expect(blocks.filter(b => b.kind === 'text')).toHaveLength(1);
+    expect(blocks.at(-1)!.kind).toBe('table');
+  });
+  it('본문과 떨어진 그림 속 이름표는 본문으로 옮기지 않는다', () => {
+    const inside = [at('입력값을 받는 부분입니다', 6, .58), at('계산을 맡는 부분입니다', 7, .60), at('결과를 내는 부분입니다', 8, .60)];
+    const { blocks } = blocksOf([drawn([...intro, ...inside, at('그림을 지나 다시 시작하는 본문은 한 줄을 넉넉하게 채우며 이어집니다.', 13)], .22, .48)]);
+    expect(blocks.map(b => b.kind)).toEqual(['text', 'figure', 'text']);
+  });
+});
+
 const cleanups: string[] = [];
 afterEach(async () => { for (const path of cleanups.splice(0)) await rm(path, { recursive: true, force: true }); });
 

@@ -39,11 +39,13 @@ export function validatePdf(value: unknown, source: string): PdfSource {
       for (const segment of page.segments) {
         if (!segment || !Number.isSafeInteger(segment.end) || segment.end <= cursor || segment.end > page.end || segment.end - cursor > 420 || !source.slice(cursor, segment.end).endsWith('\n\n') ||
           typeof segment.section !== 'string' || segment.section.length > 160 || !source.slice(cursor, segment.end).trim() ||
+          (segment.indent !== undefined && (segment.indent !== true || !page.scan)) ||
           (segment.table !== undefined && (segment.table !== true || !tableCells(source.slice(cursor, segment.end))))) throw new Error('PDF 학습 구간이 잘못되었습니다.');
         if (segment.region !== undefined) {
           const r = segment.region;
           if (!page.scan || !r || !['figure','formula','code','table','uncertain'].includes(r.kind) ||
-            !Number.isFinite(r.top) || !Number.isFinite(r.bottom) || r.top < 0 || r.bottom > 1 || r.top >= r.bottom) throw new Error('PDF 학습 구간이 잘못되었습니다.');
+            !Number.isFinite(r.top) || !Number.isFinite(r.bottom) || r.top < 0 || r.bottom > 1 || r.top >= r.bottom ||
+            ![r.left ?? 0, r.right ?? 1].every(v => Number.isFinite(v) && v >= 0 && v <= 1) || (r.left ?? 0) >= (r.right ?? 1)) throw new Error('PDF 학습 구간이 잘못되었습니다.');
         }
         cursor = segment.end;
       }

@@ -185,11 +185,12 @@ export function conceptBlocks(doc: StudyDocument, group: ReadingConcept, figures
     }
     addText(Math.min(group.end ?? unit.end, unit.end));
   }
+  const indented = new Set(group.units.filter(unit => unitPage(doc, unit)?.segments?.find(s => s.end === unit.end)?.indent).map(unit => unit.start));
   // Let a sentence finish across a page break before its illustration.
   for (let i = 1; i < blocks.length-1; i++) {
     const before = blocks[i-1]!, image = blocks[i]!, next = blocks[i+1]!;
     if (image.kind === 'figure' && image.figure.scanKind === 'figure' && before.kind === 'text' &&
-        next.kind === 'text' && before.page !== next.page && /[가-힣]$/.test(before.text) && !numberedTitle(next.text)) {
+        next.kind === 'text' && before.page !== next.page && /[가-힣]$/.test(before.text) && !numberedTitle(next.text) && !indented.has(next.start)) {
       blocks.splice(i, 2, next, image);
     }
   }

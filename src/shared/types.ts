@@ -46,8 +46,11 @@ export interface PdfFigure { scanKind?: ScanRegion["kind"]; page: number; offset
 export interface ScanRegion {
   kind: 'figure' | 'formula' | 'table' | 'code' | 'uncertain';
   top: number; bottom: number;
+  /** Horizontal limits, when body text runs beside the region. */
+  left?: number; right?: number;
 }
-export interface PdfSegment { region?: ScanRegion; end: number; section: string; table?: true }
+/** `indent` marks text that opens a new paragraph on a scanned page. */
+export interface PdfSegment { region?: ScanRegion; end: number; section: string; table?: true; indent?: true }
 export interface PdfPage { scan?: true; segments?: PdfSegment[]; page: number; start: number; end: number; method: 'text' | 'ocr' | 'empty'; note?: string }
 export interface PdfSource { assetId: string; pages: PdfPage[] }
 export interface VisualEvidence { page: number; description: string; uncertainty: string }

@@ -11,6 +11,12 @@
 - When reading a PDF by concept, listening covers the whole concept shown instead of one part of it. Regions of scans shown as original images are skipped.
 - Removed the empty Read aloud menu from the answer step.
 
+### Scanned PDFs
+
+- Body text that runs beside a figure is now read as text instead of being hidden in the figure. The figure shows only the side without text. Search, listening and questions include this text.
+- A new paragraph on the next page no longer appears before the figure that precedes it.
+- This applies to newly imported material. Existing material and records do not change.
+
 ## 0.1.5-beta.1 — 2026-12-27
 
 Published first for Mac Apple Silicon; Windows x64 will follow after a check on a real PC. This beta updates reading, review and PDF features. **The learning database format changes**, so quit the old app and back up the entire data folder before updating manually. See each release’s VERIFICATION report for what was tested.
