@@ -1,3 +1,5 @@
+import type { Protection } from './chatgpt-auth.js';
+import { CompatibleTranslation } from './compatible-translation.js';
 import { sameAIIdentity } from '../src/shared/ai-identity.js';
 import { validateResponseLanguage } from '../src/shared/ai-identity.js';
 import { validateTranslationScope } from '../src/learning/translation.js';
@@ -29,6 +31,8 @@ type StudyAIResult<K extends 'guide' | 'feedback'> = K extends 'guide' ? Reading
 export function safeError(error: unknown): string { return errorText(error, 'ko'); }
 
 export class AppService {
+  private compatible?: CompatibleTranslation;
+  private connectingServer = false;
   private readonly coach: StudyCoach;
   private readonly translator: SourceTranslator;
   private readonly modelProviders = new Map<string, ProviderId>();
@@ -41,7 +45,7 @@ export class AppService {
   private requestGeneration = 0;
   private contextTransitions = 0;
   private studyController: AbortController | null = null;
-  constructor(private readonly store: LibraryStore, private readonly ollama?: Pick<OllamaProvider, 'state' | 'initialize' | 'connect' | 'refresh' | 'disconnect' | 'streamResponse' | 'cancel' | 'dispose'>, private readonly lookupSource: typeof fetchDocumentUrl = fetchDocumentUrl, private readonly chatgpt?: Pick<ChatGPTProvider, 'state' | 'initialize' | 'subscribe' | 'signIn' | 'cancelSignIn' | 'refresh' | 'disconnect' | 'acknowledgeFirstUse' | 'streamResponse' | 'cancel' | 'dispose'>) {
+  constructor(private readonly store: LibraryStore, private readonly ollama?: Pick<OllamaProvider, 'state' | 'initialize' | 'connect' | 'refresh' | 'disconnect' | 'streamResponse' | 'cancel' | 'dispose'>, private readonly lookupSource: typeof fetchDocumentUrl = fetchDocumentUrl, private readonly chatgpt?: Pick<ChatGPTProvider, 'state' | 'initialize' | 'subscribe' | 'signIn' | 'cancelSignIn' | 'refresh' | 'disconnect' | 'acknowledgeFirstUse' | 'streamResponse' | 'cancel' | 'dispose'>, private readonly protection?: Protection) {
     const provider: CoachProvider = { streamResponse: options => {
       const providerId = this.modelProviders.get(options.model);
       if (providerId === 'chatgpt' && this.chatgpt) return this.chatgpt.streamResponse(options);
@@ -104,7 +108,36 @@ export class AppService {
       this.refreshMetadata(); this.state.notice = null; this.publish();
     });
   }
-  async translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number): Promise<void> {
+  private checkServerChange() {
+    if (this.connectingServer || this.state.busy || this.contextTransitions) throw new PublicError('public.aiBusy');
+  }
+  async connectTranslationServer(base: string, key: string) {
+    this.checkServerChange();
+    if (!this.protection || this.compatible) throw new PublicError('public.translationContext');
+    this.connectingServer = true;
+    try {
+      const { provider, state } = await CompatibleTranslation.connect(base, key, this.protection);
+      this.compatible = provider;
+      this.state.translationServer = state;
+      this.publish();
+    } finally { this.connectingServer = false; }
+  }
+  selectTranslationServerModel(revision: string, model: string) {
+    this.checkServerChange();
+    const server = this.state.translationServer;
+    if (!server || server.revision !== revision || !server.models.includes(model))
+      throw new PublicError('public.translationContext');
+    this.state.translationServer = { ...server, selected: model, revision: crypto.randomUUID() };
+    this.publish();
+  }
+  disconnectTranslationServer() {
+    this.checkServerChange();
+    this.compatible = undefined;
+    delete this.state.translationServer;
+    this.publish();
+  }
+
+  async translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number, serverRevision?: string): Promise<void> {
     try {
       requireText(documentId, '자료 ID', 200);
       validateResponseLanguage(targetLanguage); validateTranslationScope(scope);
@@ -122,8 +155,17 @@ export class AppService {
       .map(unit => ({ id: unit.id, text: session ? studyPassage(doc, session) : unit.text, page: unitPage(doc, unit) }))
       .filter(unit => unit.text.trim() && unit.page?.method !== 'empty');
     if (!units.length) throw new PublicError('public.translationEmpty');
-    const model = this.requireStudyAI();
-    const identity = this.resultIdentity(model, targetLanguage, TRANSLATION_REVISION);
+    this.checkServerChange();
+    const server = this.state.translationServer;
+    // Bind the click to the exact destination shown, even across disconnect/reconnect.
+    if (serverRevision !== server?.revision || (server && (!server.selected || !this.compatible)))
+      throw new PublicError('public.translationContext');
+    const model = server ? server.selected : this.requireStudyAI();
+    const translator = server ? new SourceTranslator(this.compatible!) : this.translator;
+    const identity: AIResultIdentity = server
+      ? { providerId: 'compatible', connectionId: this.compatible!.connectionId, upstreamModelId: model,
+          responseLanguage: targetLanguage, promptRevision: TRANSLATION_REVISION }
+      : this.resultIdentity(model, targetLanguage, TRANSLATION_REVISION);
     const generation = this.connectionGeneration, attempt = this.requestGeneration;
     const controller = new AbortController(); this.studyController = controller;
     const request: NonNullable<AppState['busy']> = { kind: 'translation', documentId, unitId: units[0]!.id,
@@ -131,17 +173,19 @@ export class AppService {
     const ensureCurrent = () => {
       if (controller.signal.aborted) throw new PublicError('public.translationCancelled');
       if (generation !== this.connectionGeneration || attempt !== this.requestGeneration || this.state.library.activeDocumentId !== documentId
-        || this.state.library.selectedModel !== model || !sameAIIdentity(this.resultIdentity(model, targetLanguage, TRANSLATION_REVISION), identity))
+        || this.state.translationServer?.revision !== serverRevision
+        || (!server && (this.state.library.selectedModel !== model || !sameAIIdentity(this.resultIdentity(model, targetLanguage, TRANSLATION_REVISION), identity))))
         throw new PublicError('public.translationContext');
     };
     this.state.busy = request; this.state.notice = null; this.state.streamText = ''; this.publish();
     try {
       for (const unit of units) {
         ensureCurrent(); request.unitId = unit.id;
-        const current = getDocument(this.state.library, documentId);
+        const document = getDocument(this.state.library, documentId);
+        const current = server ? document.serverDrafts ?? {} : document;
         const cached = (session ? current.passageTranslations?.[unit.id]?.[session.passageIndex] : current.translations?.[unit.id])?.[targetLanguage];
         if (!(cached?.sourceText === unit.text && cached.model === model && sameAIIdentity(cached.identity, identity))) {
-          const draft = await this.translator.translateDraft(unit.text, targetLanguage, model, controller.signal, session ? undefined : readingPassages(unit.text, doc.passageVersion ?? 1));
+          const draft = await translator.translateDraft(unit.text, targetLanguage, model, controller.signal, session ? undefined : readingPassages(unit.text, doc.passageVersion ?? 1));
           ensureCurrent();
           const result: SourceTranslation = { ...draft, sourceText: unit.text, targetLanguage, model, identity, createdAt: new Date().toISOString() };
           try {
@@ -149,13 +193,14 @@ export class AppService {
               ensureCurrent();
               const target = getDocument(library, documentId);
               const source = session ? studyPassage(target, session) : getUnit(target, unit.id).text;
-              if (library.activeDocumentId !== documentId || library.selectedModel !== model || source !== unit.text)
+              if (library.activeDocumentId !== documentId || (!server && library.selectedModel !== model) || source !== unit.text)
                 throw new PublicError('public.translationContext');
+              const destination = server ? (target.serverDrafts ??= {}) : target;
               if (session) {
-                const drafts = target.passageTranslations?.[unit.id], index = session.passageIndex;
-                target.passageTranslations = { ...target.passageTranslations, [unit.id]: { ...drafts, [index]: { ...drafts?.[index], [targetLanguage]: result } } };
+                const drafts = destination.passageTranslations?.[unit.id], index = session.passageIndex;
+                destination.passageTranslations = { ...destination.passageTranslations, [unit.id]: { ...drafts, [index]: { ...drafts?.[index], [targetLanguage]: result } } };
               } else {
-                target.translations = { ...target.translations, [unit.id]: { ...target.translations?.[unit.id], [targetLanguage]: result } };
+                destination.translations = { ...destination.translations, [unit.id]: { ...destination.translations?.[unit.id], [targetLanguage]: result } };
               }
               return library;
             });
@@ -591,6 +636,6 @@ export class AppService {
   connectOllama(endpoint: OllamaEndpoint) { return this.ollamaOperation(() => this.ollama!.connect(endpoint)); }
   refreshOllama() { return this.ollamaOperation(() => this.ollama!.refresh()); }
   disconnectOllama() { return this.ollamaOperation(() => this.ollama!.disconnect()); }
-  dispose() { this.cancelRequest(); this.listeners.clear(); this.unsubscribeChatGPT?.(); this.chatgpt?.dispose(); this.ollama?.dispose(); this.store.close(); }
+  dispose() { this.compatible = undefined; this.cancelRequest(); this.listeners.clear(); this.unsubscribeChatGPT?.(); this.chatgpt?.dispose(); this.ollama?.dispose(); this.store.close(); }
 
 }

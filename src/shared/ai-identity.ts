@@ -7,7 +7,7 @@ export function validateResponseLanguage(value: unknown): ResponseLanguage {
 export function validateAIResultIdentity(value: unknown): AIResultIdentity {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid AI identity.');
   const raw = value as Record<string, unknown>;
-  if (!['chatgpt', 'gemini', 'ollama'].includes(String(raw.providerId))) throw new Error('Invalid AI provider.');
+  if (!['chatgpt', 'gemini', 'ollama', 'compatible'].includes(String(raw.providerId))) throw new Error('Invalid AI provider.');
   function text(key: string): string {
     const value = raw[key];
     if (typeof value !== 'string' || !value.trim() || value.length > 300) throw new Error('Invalid AI identity field.');

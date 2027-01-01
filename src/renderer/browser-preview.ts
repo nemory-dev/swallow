@@ -404,6 +404,7 @@ export function createBrowserPreview(): SwallowBridge {
     async cancelRequest() {},
     connectChatGPT: desktopOnly, cancelChatGPTSignIn: desktopOnly, refreshChatGPT: desktopOnly, disconnectChatGPT: desktopOnly,
     acknowledgeChatGPT: desktopOnly, openChatGPTUsage: desktopOnly, refreshModels: desktopOnly,
+    connectTranslationServer: desktopOnly, selectTranslationServerModel: desktopOnly, disconnectTranslationServer: desktopOnly,
     connectOllama: desktopOnly, refreshOllama: desktopOnly, disconnectOllama: desktopOnly,
   };
   return bridge;

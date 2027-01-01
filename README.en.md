@@ -171,7 +171,9 @@ No AI account connection is required for importing. Pages requiring login/access
 
 In either reading mode, use the source translation draft controls to choose Korean or English and translate the current reading section or the whole document. This language is independent of interface and explanation languages. In guided study, the current-section action covers the reading section containing the small study passage. Source text, answers, notes and reading position remain unchanged.
 
-Translation uses the selected Ollama or ChatGPT model in small sequential pieces. Completed sections are saved and can be reused after cancellation/failure if the source, model, target language and instruction version match. Saved drafts are readable without a server connection. Choosing a language alone does not send a request; changing the model regenerates content only on the next explicit request.
+In the current source, open **AI connection → OpenAI-compatible server** to translate with your own vLLM server. Enter the base URL (e.g. `https://llm.example.com/v1`) and, if required, a key without the `Bearer ` prefix. Click **Connect and list models**, select a model supporting JSON Schema and check the address and model above the translation buttons. Disconnect to restore the usual translation settings. This option is not in published installers. See [data handling](PRIVACY.en.md) before connecting.
+
+By default, translation uses the selected Ollama or ChatGPT model in small sequential pieces. Completed sections are saved and can be reused after cancellation/failure if the source, model, target language and instruction version match. Saved drafts are readable without a server connection. Choosing a language alone does not send a request; changing the model regenerates content only on the next explicit request.
 
 **All translations are unreviewed drafts.** No model-based semantic pass/fail approves their accuracy. They may omit content, mistranslate, alter uncertainty or leave text untranslated. Compare them with the source.
 

@@ -11,6 +11,7 @@ export interface AIModel {
   slug: string; displayName: string; providerId?: ProviderId; connectionId?: string;
   upstreamModelId?: string; modelFingerprint?: string; capabilities?: ModelCapabilities;
 }
+export interface TranslationServer { baseUrl: string; models: string[]; selected: string; revision: string }
 export interface OllamaEndpoint { host: '127.0.0.1' | '::1'; port: number }
 export interface OllamaState {
   status: 'disconnected' | 'checking' | 'ready' | 'unavailable' | 'error';
@@ -31,7 +32,7 @@ export interface WebSearchEvidence { searched: boolean; citations: WebCitation[]
 export interface CoachResponse { text: string; webSearch?: WebSearchEvidence }
 export interface CoachProvider { streamResponse(options: CoachRequest): Promise<CoachResponse> }
 export interface AIResultIdentity {
-  providerId: ProviderId | 'chatgpt' | 'gemini'; connectionId: string; upstreamModelId: string; modelFingerprint?: string;
+  providerId: ProviderId | 'compatible' | 'gemini'; connectionId: string; upstreamModelId: string; modelFingerprint?: string;
   responseLanguage: ResponseLanguage;
   promptRevision?: number;
 }
@@ -102,6 +103,8 @@ export interface StudyDocument {
   recalls: Record<string, RecallRecord>;
   translations?: Record<string, TranslationDrafts>;
   passageTranslations?: Record<string, Record<number, TranslationDrafts>>;
+  // Older readers reject unknown provider IDs in the original draft maps.
+  serverDrafts?: Pick<StudyDocument, 'translations' | 'passageTranslations'>;
   questionNotes?: SourceQuestionNote[];
 }
 export interface LibraryState {
@@ -186,6 +189,7 @@ export interface StorageInfo { autoArchive: boolean; activeCount: number; archiv
 export interface AppState {
   language?: LanguageResolution;
   folders?: LearningFolder[];
+  translationServer?: TranslationServer;
   ollama?: OllamaState;
   chatgpt?: import('./chatgpt.js').ChatGPTState;
   documents?: DocumentSummary[];
@@ -223,7 +227,7 @@ export interface UpdateState {
   message: string; checkedAt?: string; releaseName?: string; releaseNotes?: string;
 }
 export interface SwallowBridge {
-  translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number): Promise<void>;
+  translateDocument(documentId: string, targetLanguage: ResponseLanguage, scope: TranslationScope, unitId?: string, passageIndex?: number, serverRevision?: string): Promise<void>;
   setLanguagePreferences(preferences: LanguagePreferences): Promise<void>;
   createFolder(name: string): Promise<LearningFolder>;
   renameFolder(folderId: string, name: string): Promise<void>;
@@ -285,6 +289,9 @@ export interface SwallowBridge {
   acknowledgeChatGPT(): Promise<void>;
   openChatGPTUsage(): Promise<void>;
   refreshModels(): Promise<void>;
+  connectTranslationServer(base: string, key: string): Promise<void>;
+  selectTranslationServerModel(revision: string, model: string): Promise<void>;
+  disconnectTranslationServer(): Promise<void>;
   connectOllama(endpoint: OllamaEndpoint): Promise<void>;
   refreshOllama(): Promise<void>;
   disconnectOllama(): Promise<void>;

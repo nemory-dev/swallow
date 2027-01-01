@@ -69,6 +69,8 @@ function AccountPanel({ state, bridge, run, pending, close }: {
   const { t, localizeText } = useLanguage();
   const [localHost, setLocalHost] = useState<'127.0.0.1' | '::1'>(state.ollama?.endpoint.host ?? '127.0.0.1');
   const [localPort, setLocalPort] = useState(String(state.ollama?.endpoint.port ?? 11434));
+  const base = useRef<HTMLInputElement>(null), key = useRef<HTMLInputElement>(null);
+  const server = state.translationServer;
   const modelValid = modelListed(state);
   const localBusy = pending || !!state.busy || state.ollama?.status === 'checking';
   return <section className="account-panel" aria-label={t('account.title')}>
@@ -79,6 +81,27 @@ function AccountPanel({ state, bridge, run, pending, close }: {
     <p className="account-copy">{t('account.help')}</p>
     {bridge.mode === 'browser' ? <p className="status-note">{t('account.previewHelp')}</p> : <>
       <ChatGPTSettings state={state} bridge={bridge} run={run} pending={pending} />
+      <h3>{t('account.serverTitle')}</h3>
+      <p className="account-copy">{t('account.serverHelp')}</p>
+      {server ? <>
+        <p className="account-copy" dir="ltr" style={{ overflowWrap: 'anywhere' }}>{server.baseUrl}</p>
+        <label className="field-label">{t('account.serverModel')}
+          <select value={server.selected} disabled={localBusy}
+            onChange={event => run(() => bridge.selectTranslationServerModel(server.revision, event.target.value))}>
+            <option disabled value="">{t('model.choose')}</option>
+            {server.models.map(model => <option key={model} value={model}>{model}</option>)}
+          </select>
+        </label>
+        <button className="text-button" disabled={localBusy} onClick={() => run(() => bridge.disconnectTranslationServer())}>{t('account.serverDisconnect')}</button>
+      </> : <>
+        <label className="field-label">{t('account.serverBase')}<input ref={base} type="url" autoComplete="off" spellCheck={false} placeholder="https://llm.example.com/v1" disabled={localBusy} /></label>
+        <label className="field-label">{t('account.serverToken')}<input ref={key} type="password" autoComplete="off" disabled={localBusy} /></label>
+        <button className="secondary-button" disabled={localBusy} onClick={() => {
+          const url = base.current!.value.trim(), token = key.current!.value;
+          key.current!.value = '';
+          run(() => bridge.connectTranslationServer(url, token));
+        }}>{t('account.serverConnect')}</button>
+      </>}
       <h3>{t('account.ollamaTitle')}</h3>
       <p className="account-copy">{t('account.ollamaHelp')}</p>
       <div className="connection-status"><span className={`status-dot ${state.ollama?.status === 'ready' ? 'connected' : ''}`} />{state.ollama?.message ? localizeText(state.ollama.message) : t('account.localConnectHelp')}</div>
@@ -305,14 +328,14 @@ function AppContents({ bridge, state, setState, loadError, setLoadError }: {
   }
   const run = (operation: () => Promise<void>) => { void perform(operation); };
   const launch = (operation: () => Promise<void>) => { setError(null); void operation().catch(cause => setError(errorMessage(cause))); };
-  const startTranslation: SwallowBridge['translateDocument'] = async (documentId, targetLanguage, scope, unitId, passageIndex) => {
+  const startTranslation: SwallowBridge['translateDocument'] = async (documentId, targetLanguage, scope, unitId, passageIndex, revision) => {
     if (translationLock.current || pendingRef.current || state?.busy) return;
     translationLock.current = true;
     setRequestedTranslation({ documentId, targetLanguage, scope, startedAt: Date.now() });
     setTranslationSavedAt(null);
     setError(null);
     try {
-      await bridge.translateDocument(documentId, targetLanguage, scope, unitId, passageIndex);
+      await bridge.translateDocument(documentId, targetLanguage, scope, unitId, passageIndex, revision);
       setTranslationSavedAt(Date.now());
     } catch (cause) { setError(errorMessage(cause)); }
     finally { translationLock.current = false; setRequestedTranslation(null); }
