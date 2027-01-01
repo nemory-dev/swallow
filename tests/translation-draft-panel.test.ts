@@ -58,3 +58,15 @@ describe('번역 초안의 원문 대조 화면', () => {
     expect(doc).toEqual(before);
   });
 });
+
+it('학습 모델 없이도 번역 서버와 선택한 모델을 전송 전에 표시한다', () => {
+  const doc = createDocument({ title: 'Timing', source: 'The request took 12 ms.', goal: '' });
+  const state: AppState = { library: { ...emptyLibrary(), documents: [doc], activeDocumentId: doc.id },
+    translationServer: { baseUrl: 'https://example.com/v1', models: ['fixture/test'], selected: 'fixture/test', revision: 'one' },
+    models: [], busy: null, streamText: '', notice: null };
+  const html = renderToStaticMarkup(createElement(LanguageProvider, { preferences: { uiLocale: 'ko', responseLanguage: 'ko' }, manageDocument: false },
+    createElement(SourceTranslationPanel, { state, doc, unitId: 'unit-0', bridge: { mode: 'desktop' } as SwallowBridge, translation })));
+  expect(html).toContain('https://example.com/v1');
+  expect(html).toContain('fixture/test');
+  expect(html).not.toContain('disabled');
+});

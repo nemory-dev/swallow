@@ -20,14 +20,20 @@ export function SourceTranslationPanel({ bridge, state, doc, unitId, passageInde
   const passages = unit && passageIndex !== undefined ? readingPassages(unit.text, doc.passageVersion ?? 1) : [];
   const currentSource = passageIndex === undefined ? unit?.text : passages[passageIndex];
   const canTranslateCurrent = !!unit && !!currentSource?.trim() && hasText(unit);
-  const unavailable = aiUnavailableReason(state, bridge.mode === 'desktop');
+  const server = state.translationServer;
+  const unavailable = server ? !server.selected : aiUnavailableReason(state, bridge.mode === 'desktop');
   const { pendingScope, start } = translation;
   const blocked = disabled || !!pendingScope || !!state.busy || !!unavailable;
   const translatableUnits = doc.units.filter(hasText);
-  const savedCount = translatableUnits.filter(item => doc.translations?.[item.id]?.[targetLanguage]?.sourceText === item.text).length;
-  const unitDraft = doc.translations?.[unitId]?.[targetLanguage];
+  function saved(id: string, index?: number) {
+    const draft = (d: StudyDocument['serverDrafts']) =>
+      (index === undefined ? d?.translations?.[id] : d?.passageTranslations?.[id]?.[index])?.[targetLanguage];
+    return server ? draft(doc.serverDrafts) ?? draft(doc) : draft(doc) ?? draft(doc.serverDrafts);
+  }
+  const savedCount = translatableUnits.filter(item => saved(item.id)?.sourceText === item.text).length;
+  const unitDraft = saved(unitId);
   const validUnitDraft = unitDraft?.sourceText === unit?.text ? unitDraft : undefined;
-  const passageDraft = passageIndex === undefined ? undefined : doc.passageTranslations?.[unitId]?.[passageIndex]?.[targetLanguage];
+  const passageDraft = passageIndex === undefined ? undefined : saved(unitId, passageIndex);
   const current = passageDraft?.sourceText === currentSource && passageDraft ? passageDraft
     : passageIndex === undefined ? validUnitDraft
     : validUnitDraft && translationPassage(validUnitDraft, passages, passageIndex);
@@ -38,7 +44,7 @@ export function SourceTranslationPanel({ bridge, state, doc, unitId, passageInde
 
   function translate(scope: TranslationScope) {
     if (savedDraft.current) savedDraft.current.open = true;
-    void start(doc.id, targetLanguage, scope, scope === 'document' ? undefined : unitId, scope === 'passage' ? passageIndex : undefined);
+    void start(doc.id, targetLanguage, scope, scope === 'document' ? undefined : unitId, scope === 'passage' ? passageIndex : undefined, server?.revision);
   }
   function renderDraft(translation: SourceTranslation) {
     return <><p className="translation-review-status">{t('translation.reviewStatus')}</p>
@@ -54,14 +60,15 @@ export function SourceTranslationPanel({ bridge, state, doc, unitId, passageInde
             ({t('translation.numberMismatch')})<span className="sr-only"> {detail}</span>
           </small>{text.slice(content.length)}</span>;
         })}</p>
-      <p className="small-copy translation-metadata">{t('translation.savedWith', { model: state.models.find(model => model.slug === translation.model)?.displayName ?? translation.identity.upstreamModelId, date: formatDate(translation.createdAt) })}</p></>;
+      <p className="small-copy translation-metadata">{t('translation.savedWith', { model: translation.identity.providerId === 'compatible' ? translation.identity.upstreamModelId : state.models.find(model => model.slug === translation.model)?.displayName ?? translation.identity.upstreamModelId, date: formatDate(translation.createdAt) })}</p></>;
   }
 
   return <section className="source-translation" aria-label={t('translation.title')}>
     <h3>{t('translation.title')}</h3>
     <p className="small-copy">{t(passageIndex === undefined ? 'translation.help' : 'translation.passageHelp')}</p>
+    {server && <p style={{ overflowWrap: 'anywhere' }}>{t('account.serverDestination')} <bdi>{server.baseUrl}</bdi> · <bdi>{server.selected || t('model.choose')}</bdi></p>}
     <div className="translation-controls"><label>{t('translation.targetLanguage')}<select value={targetLanguage} onChange={event => setTargetLanguage(event.target.value as ResponseLanguage)}><option value="ko">{t('language.ko')}</option><option value="en">{t('language.en')}</option></select></label><button className="secondary-button" disabled={blocked || !canTranslateCurrent} onClick={() => translate(passageIndex === undefined ? 'unit' : 'passage')}>{t(pendingScope && pendingScope !== 'document' ? 'translation.processing' : 'translation.current')}</button><button className="secondary-button" disabled={blocked || !translatableUnits.length} onClick={() => translate('document')}>{t(pendingScope === 'document' ? 'translation.processingDocument' : 'translation.document')}</button></div>
-    {unavailable && <p className="small-copy">{t('translation.connectHelp')}</p>}
+    {!server && unavailable && <p className="small-copy">{t('translation.connectHelp')}</p>}
     {unit && !canTranslateCurrent && <p className="small-copy">{t('translation.noText')}</p>}
     {doc.pdf && <p className="small-copy">{t('translation.pdfText')}</p>}
     <details className="translation-saved" ref={savedDraft}>

@@ -116,11 +116,14 @@ else {
         return await net.fetch(pathToFileURL(path).href);
       } catch { return new Response('Not found', { status: 404 }); }
     });
+    const protection: import('./chatgpt-auth.js').Protection = {
+      available: async () => ['darwin', 'win32'].includes(process.platform) && await safeStorage.isAsyncEncryptionAvailable(),
+      encrypt: text => safeStorage.encryptStringAsync(text), decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result,
+    };
     service = new AppService(new LibraryStore(join(app.getPath('userData'), 'library.json')), new OllamaProvider(join(app.getPath('userData'), 'ollama.json')), undefined, new ChatGPTProvider({
       directory: join(app.getPath('userData'), 'subscription-v1'), openExternal: url => shell.openExternal(url),
-      protection: { available: async () => ['darwin', 'win32'].includes(process.platform) && await safeStorage.isAsyncEncryptionAvailable(),
-        encrypt: text => safeStorage.encryptStringAsync(text), decrypt: async bytes => (await safeStorage.decryptStringAsync(bytes)).result },
-    }));
+      protection,
+    }), protection);
     service.subscribe(state => { if (window && !window.isDestroyed()) window.webContents.send('swallow:state', state); });
     let updateConfiguration: unknown;
     let updateConfigurationError = false;
@@ -153,8 +156,11 @@ else {
     registerHandler('delete-folder', id => service.deleteFolder(id as string));
     registerHandler('move-document', (id, folderId) => service.moveDocument(id as string, folderId as string | null));
     registerHandler('get-state', () => service.getState());
-    registerHandler('translate-document', (id, language, scope, unitId, passageIndex) => service.translateDocument(id as string,
-      language as import('../src/shared/types.js').ResponseLanguage, scope as import('../src/shared/types.js').TranslationScope, unitId as string | undefined, passageIndex as number | undefined));
+    registerHandler('translate-document', (id, language, scope, unitId, passageIndex, revision) => service.translateDocument(id as string,
+      language as import('../src/shared/types.js').ResponseLanguage, scope as import('../src/shared/types.js').TranslationScope, unitId as string | undefined, passageIndex as number | undefined, revision as string | undefined));
+    registerHandler('translation-server:connect', (base, key) => service.connectTranslationServer(base as string, key as string));
+    registerHandler('translation-server:select', (revision, model) => service.selectTranslationServerModel(revision as string, model as string));
+    registerHandler('translation-server:disconnect', () => service.disconnectTranslationServer());
     registerHandler('set-language-preferences', preferences => service.setLanguagePreferences(preferences as import('../src/shared/i18n.js').LanguagePreferences));
     registerHandler('chatgpt:connect', (consent, accountId) => service.connectChatGPT(consent as string, accountId as string | undefined));
     registerHandler('chatgpt:cancel-sign-in', () => service.cancelChatGPTSignIn());

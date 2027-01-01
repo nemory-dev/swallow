@@ -7,7 +7,10 @@ async function invoke<T = void>(method: string, ...args: unknown[]): Promise<T> 
   return result.value as T;
 }
 const bridge: SwallowBridge = {
-  translateDocument: (id, language, scope, unitId, passageIndex) => invoke('translate-document', id, language, scope, unitId, passageIndex),
+  translateDocument: (id, language, scope, unitId, passageIndex, revision) => invoke('translate-document', id, language, scope, unitId, passageIndex, revision),
+  connectTranslationServer: (base, key) => invoke('translation-server:connect', base, key),
+  selectTranslationServerModel: (revision, model) => invoke('translation-server:select', revision, model),
+  disconnectTranslationServer: () => invoke('translation-server:disconnect'),
   setLanguagePreferences: preferences => invoke('set-language-preferences', preferences),
   createFolder: name => invoke('create-folder', name),
   renameFolder: (id, name) => invoke('rename-folder', id, name),
